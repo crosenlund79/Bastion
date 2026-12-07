@@ -1,4 +1,9 @@
-# Bastion — Performance (Vertical Slice 001)
+# Bastion — Performance (Vertical Slice 001, valid for Overnight Build 001)
+
+Measured for Vertical Slice 001. Overnight Build 001 changed no simulation code (`src/sim`,
+`src/combat`, `src/orders`, `src/economy`, `src/power`, `src/personnel`, `src/intel`,
+`src/research`, `src/ai`), so these numbers still describe the simulation. The new features
+(save/load, objectives, deposit visuals) run outside the simulation tick.
 
 ## Method
 
