@@ -36,6 +36,14 @@ var _refresh_t := 0.0
 var _overlay_t := 0.0
 var _icons := {}
 var _resolver: AssetResolver
+var objectives := Objectives.new()
+var _obj_panel: PanelContainer
+var _obj_title: Label
+var _obj_text: RichTextLabel
+var _obj_list: RichTextLabel
+var _obj_t := 0.0
+var _obj_expanded := false
+var _help: PanelContainer
 
 
 func setup(m: Match) -> void:
@@ -53,6 +61,8 @@ func setup(m: Match) -> void:
 	_build_notes()
 	_build_bottom()
 	_build_engineering()
+	_build_objectives()
+	_build_help()
 	_build_menu()
 	_hint = UiTheme.label("", 15, UiTheme.AMBER)
 	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -76,10 +86,16 @@ func _build_top() -> void:
 	var title := UiTheme.label("BASTION", 16, UiTheme.AMBER)
 	h.add_child(title)
 	_top = UiTheme.label("", 15)
+	_top.mouse_filter = Control.MOUSE_FILTER_STOP
+	_top.tooltip_text = ("Ore: common minerals. Pays for structures, vehicles and research. Harvesters bring it to refineries.\n" +
+		"Rare earths: the advanced mineral. Hidden until a survey aircraft finds a deposit; needed by advanced programmes and vehicles.")
 	h.add_child(_top)
 	var pv := HBoxContainer.new()
 	pv.add_theme_constant_override("separation", 6)
 	_top_power = UiTheme.label("", 15)
+	_top_power.mouse_filter = Control.MOUSE_FILTER_STOP
+	_top_power.tooltip_text = ("Power demand / generation. Build Power Plants when demand nears generation.\n" +
+		"Short of power, defences are supplied first and industry slows. Outside the heartland,\npower only reaches Defence Nodes through pylon lines (F3).")
 	pv.add_child(_top_power)
 	_power_bar = ProgressBar.new()
 	_power_bar.custom_minimum_size = Vector2(90, 12)
@@ -88,6 +104,9 @@ func _build_top() -> void:
 	pv.add_child(_power_bar)
 	h.add_child(pv)
 	_top_pers = UiTheme.label("", 15)
+	_top_pers.mouse_filter = Control.MOUSE_FILTER_STOP
+	_top_pers.tooltip_text = ("Structures need crews. Crews gain experience while working (a modest bonus);\n" +
+		"casualties lose their experience and the reserve refills posts. New personnel arrive over time. F4: overlay.")
 	h.add_child(_top_pers)
 	_top_eng = UiTheme.label("", 14, UiTheme.CYAN)
 	_top_eng.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -190,6 +209,9 @@ func _build_engineering() -> void:
 func _build_menu() -> void:
 	_menu = _modal("PAUSED", [
 		["Resume", toggle_menu],
+		["Save game  (F5)", func(): if match_.save(): _refresh_menu_info()],
+		["Load saved game  (F9)", func(): match_.request_load()],
+		["Help and controls  (F1)", func(): toggle_menu(); toggle_help()],
 		["Restart skirmish", func(): match_.finished.emit("restart")],
 		["Quit to title", func(): match_.finished.emit("menu")],
 	])
@@ -235,14 +257,14 @@ func blocks_point(p: Vector2) -> bool:
 	var h := root.get_viewport_rect().size.y
 	if p.y < 36 or p.y > h - 230:
 		return true
-	for c in [_eng_panel, _menu, _end]:
+	for c in [_eng_panel, _menu, _end, _obj_panel, _help]:
 		if c.visible and c.get_global_rect().has_point(p):
 			return true
 	return false
 
 
 func modal_open() -> bool:
-	return _menu.visible
+	return _menu.visible or _help.visible
 
 
 func set_cursor_hint(mode: String) -> void:
@@ -326,6 +348,10 @@ func _process(dt: float) -> void:
 		_refresh_commands()
 		if _eng_panel.visible:
 			_refresh_engineering()
+	_obj_t -= dt
+	if _obj_t <= 0.0:
+		_obj_t = 1.0
+		_refresh_objectives()
 	_overlay_t -= dt
 	if overlay_mode != "" and _overlay_t <= 0.0:
 		_overlay_t = 1.0
@@ -689,6 +715,11 @@ func _refresh_engineering() -> void:
 
 # --- overlays ----------------------------------------------------------------------------------------
 
+## Same key again switches the overlay off.
+func toggle_overlay(mode: String) -> void:
+	set_overlay("" if overlay_mode == mode else mode)
+
+
 func set_overlay(mode: String) -> void:
 	overlay_mode = mode
 	for k in _overlay_btns:
@@ -711,10 +742,154 @@ func _update_overlay() -> void:
 	match_.view.terrain.set_overlay(img, 0.75)
 
 
+# --- objectives and help ---------------------------------------------------------
+
+func _build_objectives() -> void:
+	_obj_panel = PanelContainer.new()
+	_obj_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_obj_panel.offset_left = -360
+	_obj_panel.offset_right = -8
+	_obj_panel.offset_top = 42
+	_obj_panel.modulate = Color(1, 1, 1, 0.94)
+	root.add_child(_obj_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	_obj_panel.add_child(v)
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	_obj_title = UiTheme.label("OBJECTIVES", 14, UiTheme.AMBER)
+	_obj_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(_obj_title)
+	var all := Button.new()
+	all.text = "All"
+	all.focus_mode = Control.FOCUS_NONE
+	all.tooltip_text = "Show every objective"
+	all.pressed.connect(func(): _obj_expanded = not _obj_expanded; _refresh_objectives())
+	h.add_child(all)
+	var help := Button.new()
+	help.text = "Help F1"
+	help.focus_mode = Control.FOCUS_NONE
+	help.pressed.connect(toggle_help)
+	h.add_child(help)
+	var hide := Button.new()
+	hide.text = "–"
+	hide.focus_mode = Control.FOCUS_NONE
+	hide.tooltip_text = "Minimise"
+	hide.pressed.connect(func(): _obj_text.visible = not _obj_text.visible; _obj_list.visible = _obj_text.visible and _obj_expanded)
+	h.add_child(hide)
+	_obj_text = RichTextLabel.new()
+	_obj_text.bbcode_enabled = true
+	_obj_text.fit_content = true
+	_obj_text.scroll_active = false
+	_obj_text.custom_minimum_size = Vector2(340, 0)
+	_obj_text.add_theme_font_size_override("normal_font_size", 13)
+	_obj_text.add_theme_font_size_override("bold_font_size", 14)
+	v.add_child(_obj_text)
+	_obj_list = RichTextLabel.new()
+	_obj_list.bbcode_enabled = true
+	_obj_list.fit_content = true
+	_obj_list.scroll_active = false
+	_obj_list.add_theme_font_size_override("normal_font_size", 12)
+	_obj_list.visible = false
+	v.add_child(_obj_list)
+
+
+func _refresh_objectives() -> void:
+	for id in objectives.update(match_.world, match_.player):
+		for st in Objectives.STEPS:
+			if st.id == id:
+				message("Objective complete: " + st.title, "built")
+				match_.audio.play("built")
+	var n := Objectives.STEPS.size()
+	_obj_title.text = "OBJECTIVES  %d / %d" % [objectives.count_done(), n]
+	var cur := objectives.current()
+	if cur.is_empty():
+		_obj_text.text = "[b]All objectives complete.[/b]"
+	else:
+		_obj_text.text = "[b][color=#f0c060]▶ %s[/color][/b]\n[color=#c8c0b0]%s[/color]" % [cur.title, cur.hint]
+	_obj_list.visible = _obj_expanded and _obj_text.visible
+	if _obj_list.visible:
+		var lines: Array = []
+		for st in Objectives.STEPS:
+			if objectives.done.has(st.id):
+				lines.append("[color=#7fc77f]✔ %s[/color]" % st.title)
+			elif st == cur:
+				lines.append("[color=#f0c060]▶ %s[/color]" % st.title)
+			else:
+				lines.append("[color=#8a8478]○ %s[/color]" % st.title)
+		_obj_list.text = "\n".join(lines)
+
+
+const HELP_TEXT := """[font_size=22][color=#f0c060]BASTION — field manual[/color][/font_size]
+
+[b][color=#f0c060]Goal[/color][/b]  Destroy the enemy's Industrial Command while keeping yours. The enemy will not attack during the first minutes: use them to build industry and fortify. The [b]Objectives[/b] panel (top right) walks you through a full campaign.
+
+[b][color=#f0c060]Industry[/color][/b]  Construction Vehicles build everything. Industry (power plants, refineries, factories, research, aircraft plant) must stand in your [b]heartland[/b] around the Industrial Command. Watch POWER: when demand exceeds generation, industry slows (defences are supplied first).
+
+[b][color=#f0c060]Economy[/color][/b]  Harvesters mine [b]ore[/b] by themselves and deliver it to refineries. Deposits are compact, very rich strip mines; their yield declines as they are worked but never runs out. [b]Rare earths[/b] are hidden: build a Geological Survey Aircraft (needs Aviation Engineering) and watch the geology overlay (F2) — rising readings lead to a deposit.
+
+[b][color=#f0c060]Power lines and outposts[/color][/b]  Outside the heartland, power only travels along [b]Power Pylons[/b] (at most 12 tiles apart) to [b]Defence Nodes[/b]. A Node lets you build defences around it. Destroying a pylon cuts everything behind it — protect your lines. F3 shows the grid.
+
+[b][color=#f0c060]Defence[/color][/b]  Walls block vehicles. Gun Emplacements kill armour; AA Batteries kill aircraft; Radar sees far. Defences need power and crew. A wall line with guns behind it at a ramp or canyon crossing beats a much larger attack. Artillery outranges guns — answer it with your own armour or gunships.
+
+[b][color=#f0c060]Engineering[/color][/b]  Press T. Programmes give knowledge; building what they unlock still needs materials — Heavy Tanks, Mechs and Gunships cost rare earths for every vehicle.
+
+[b][color=#f0c060]Personnel[/color][/b]  Structures need crews. Crews gain experience while working (up to +15%). Casualties take their experience with them; the reserve refills posts automatically. F4 shows crews.
+
+[b][color=#f0c060]Controls[/color][/b]
+Left click / drag: select · Shift: add · Ctrl+click or double click: all of that type on screen
+Right click: move / attack / repair / harvest / guard / rally (contextual) · Shift+right click: queue
+A attack-move · P patrol · G guard · H hold · S stop · R repair · V survey area · Z/X/B stance (aggressive / defensive / hold fire)
+Ctrl+0–9 assign group · 0–9 select (double tap: centre) · C centre · Home: base
+Wheel zoom (all the way out = strategic view) · Arrows / screen edges / middle drag pan · Q/E rotate
+Space tactical pause (orders still work) · +/- speed · F2/F3/F4 overlays · T engineering
+F5 quick save · F9 quick load · F1 this help · Esc menu"""
+
+
+func _build_help() -> void:
+	_help = PanelContainer.new()
+	_help.set_anchors_preset(Control.PRESET_CENTER)
+	_help.custom_minimum_size = Vector2(860, 600)
+	_help.position = Vector2(-430, -320)
+	_help.visible = false
+	root.add_child(_help)
+	var v := VBoxContainer.new()
+	_help.add_child(v)
+	var t := RichTextLabel.new()
+	t.bbcode_enabled = true
+	t.text = HELP_TEXT
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	t.add_theme_font_size_override("normal_font_size", 14)
+	t.add_theme_font_size_override("bold_font_size", 15)
+	v.add_child(t)
+	var b := Button.new()
+	b.text = "Close (F1)"
+	b.custom_minimum_size = Vector2(0, 34)
+	b.pressed.connect(toggle_help)
+	v.add_child(b)
+
+
+func help_open() -> bool:
+	return _help.visible
+
+
+func toggle_help() -> void:
+	_help.visible = not _help.visible
+	if _help.visible and not match_.paused:
+		match_.toggle_pause()
+		_help.set_meta("unpause", true)
+	elif not _help.visible and _help.get_meta("unpause", false):
+		_help.set_meta("unpause", false)
+		if match_.paused:
+			match_.toggle_pause()
+
+
 # --- menus ----------------------------------------------------------------------------------------------
 
 func toggle_menu() -> void:
 	_menu.visible = not _menu.visible
+	if _menu.visible:
+		_refresh_menu_info()
 	if _menu.visible and not match_.paused:
 		match_.toggle_pause()
 		_menu.set_meta("unpause", true)
@@ -722,6 +897,23 @@ func toggle_menu() -> void:
 		_menu.set_meta("unpause", false)
 		if match_.paused:
 			match_.toggle_pause()
+
+
+func _refresh_menu_info() -> void:
+	var info: RichTextLabel = _menu.find_child("Info", true, false)
+	var d := SaveGame.describe()
+	info.text = "[center][color=#9a9282]%s[/color][/center]" % ("Saved game: " + d if d != "" else "No saved game yet.")
+
+
+## HUD state kept in saved games (objective progress).
+func save_state() -> Dictionary:
+	return {"objectives": objectives.done.duplicate(), "obj_expanded": _obj_expanded}
+
+
+func restore_state(d: Dictionary) -> void:
+	objectives.done = d.get("objectives", {})
+	_obj_expanded = d.get("obj_expanded", false)
+	_obj_t = 0.0
 
 
 func game_over(won: bool) -> void:

@@ -20,7 +20,12 @@ func _ready() -> void:
 			_opts["ai_vs_ai"] = true
 		elif a == "--reveal":
 			_opts["reveal"] = true
-	if quick:
+		elif a == "--continue":
+			quick = true
+			_opts["continue"] = true
+	if quick and _opts.get("continue", false) and SaveGame.exists():
+		_load()
+	elif quick:
 		_start()
 	else:
 		_show_menu()
@@ -84,8 +89,14 @@ func _show_menu() -> void:
 	watch.button_pressed = _opts.get("ai_vs_ai", false)
 	watch.toggled.connect(func(on): _opts["ai_vs_ai"] = on)
 	v.add_child(watch)
+	if SaveGame.exists():
+		var c := Button.new()
+		c.text = "Continue saved game  (%s)" % SaveGame.describe()
+		c.custom_minimum_size = Vector2(0, 40)
+		c.pressed.connect(_load)
+		v.add_child(c)
 	var b := Button.new()
-	b.text = "Begin skirmish"
+	b.text = "New skirmish"
 	b.custom_minimum_size = Vector2(0, 44)
 	b.add_theme_font_size_override("font_size", 20)
 	b.pressed.connect(_start)
@@ -100,6 +111,24 @@ func _show_menu() -> void:
 
 
 func _start() -> void:
+	_new_match()
+	_match.start(_seed, _opts)
+
+
+## Continue from the quicksave; back to the title if it cannot be loaded.
+func _load() -> void:
+	var data := SaveGame.read()
+	_new_match()
+	if not _match.load_saved(data):
+		push_warning("Bastion: the saved game could not be loaded.")
+		_match.queue_free()
+		_match = null
+		_show_menu()
+		return
+	_seed = _match.seed
+
+
+func _new_match() -> void:
 	if _menu != null:
 		_menu.queue_free()
 		_menu = null
@@ -107,7 +136,6 @@ func _start() -> void:
 		_match.queue_free()
 	_match = Match.new()
 	add_child(_match)
-	_match.start(_seed, _opts)
 	_match.finished.connect(_on_finished)
 
 
@@ -117,5 +145,7 @@ func _on_finished(result: String) -> void:
 	m.queue_free()
 	if result == "restart":
 		_start.call_deferred()
+	elif result == "load":
+		_load.call_deferred()
 	else:
 		_show_menu.call_deferred()

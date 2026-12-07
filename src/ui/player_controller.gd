@@ -109,6 +109,14 @@ func _over_ui(p: Vector2) -> bool:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if match_.hud.modal_open():
+		# Only Esc (close) and F1 (help) while a menu or the help is open.
+		if ev is InputEventKey and ev.pressed and not ev.echo:
+			if ev.keycode == KEY_ESCAPE or ev.keycode == KEY_F1:
+				if match_.hud.help_open():
+					match_.hud.toggle_help()
+				elif ev.keycode == KEY_ESCAPE:
+					match_.hud.toggle_menu()
+				get_viewport().set_input_as_handled()
 		return
 	if cam.handle_input(ev):
 		get_viewport().set_input_as_handled()
@@ -468,6 +476,8 @@ func _key(k: InputEventKey) -> void:
 		KEY_ESCAPE:
 			if mode != "":
 				cancel_mode()
+			elif match_.hud.help_open():
+				match_.hud.toggle_help()
 			else:
 				match_.hud.toggle_menu()
 		KEY_SPACE:
@@ -477,13 +487,17 @@ func _key(k: InputEventKey) -> void:
 		KEY_MINUS, KEY_KP_SUBTRACT:
 			match_.set_speed(match_.speed_i - 1)
 		KEY_F1:
-			match_.hud.set_overlay("")
+			match_.hud.toggle_help()
+		KEY_F5:
+			match_.save()
+		KEY_F9:
+			match_.request_load()
 		KEY_F2:
-			match_.hud.set_overlay("geology")
+			match_.hud.toggle_overlay("geology")
 		KEY_F3:
-			match_.hud.set_overlay("power")
+			match_.hud.toggle_overlay("power")
 		KEY_F4:
-			match_.hud.set_overlay("personnel")
+			match_.hud.toggle_overlay("personnel")
 		KEY_T:
 			match_.hud.toggle_research()
 		KEY_HOME:

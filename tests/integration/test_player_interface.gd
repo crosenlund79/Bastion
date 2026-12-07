@@ -119,3 +119,49 @@ func test_overlays_build_images() -> void:
 	assert_eq(m.view.terrain.overlay_image.get_width(), m.world.map.w)
 	m.hud.set_overlay("personnel")
 	assert_true(m.hud.overlay.show_personnel)
+
+
+func test_save_and_load_through_the_match() -> void:
+	var slot := "test_interface"
+	for i in 300:
+		m._tick()
+	var c: SimUnit = m.world.army_units(0, "constructor")[0]
+	m.controller.set_selection([c.id])
+	_key(KEY_1, true)
+	m.paused = true
+	assert_true(m.save(slot), "saved")
+	var t_saved := m.world.time
+	var m2 := Match.new()
+	add_child_autofree(m2)
+	assert_true(m2.load_saved(SaveGame.read(slot)), "loaded")
+	await wait_process_frames(2)
+	assert_almost_eq(m2.world.time, t_saved, 0.001)
+	assert_eq(m2.world.units.size(), m.world.units.size())
+	assert_true(m2.paused, "a loaded game starts paused")
+	assert_eq(m2.controller.groups.get(1, []), [c.id], "control groups kept")
+	assert_true(m2.view.views.has(c.id), "units are presented")
+	m2.toggle_pause()
+	await wait_seconds(0.3)
+	assert_gt(m2.world.time, t_saved, "the loaded match runs")
+	DirAccess.remove_absolute(SaveGame.path_for(slot))
+
+
+func test_help_and_objectives() -> void:
+	assert_false(m.hud.help_open())
+	_key(KEY_F1)
+	assert_true(m.hud.help_open(), "F1 opens help")
+	assert_true(m.paused, "help pauses")
+	_key(KEY_ESCAPE)
+	assert_false(m.hud.help_open())
+	assert_false(m.paused, "closing help resumes")
+	_key(KEY_ESCAPE)
+	assert_true(m.hud.modal_open(), "Esc opens the menu")
+	_key(KEY_ESCAPE)
+	assert_false(m.hud.modal_open(), "Esc closes the menu")
+	assert_false(m.paused)
+	assert_eq(m.hud.objectives.current().id, "power", "first objective: power")
+	var plant := SimFixture.build_near(m.world, 0, "power_plant", m.world.hq(0).pos + Vector2(-9, 0))
+	assert_not_null(plant)
+	m.hud._refresh_objectives()
+	assert_true(m.hud.objectives.done.has("power"))
+	assert_eq(m.hud.objectives.current().id, "refinery")

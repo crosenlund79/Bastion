@@ -36,6 +36,40 @@ func start(p_seed: int = 1, opts: Dictionary = {}) -> void:
 	if opts.get("ai_vs_ai", false):
 		ais.append(AICommander.new(world, 0, seed))
 	reveal_all = opts.get("reveal", false)
+	_setup_presentation()
+	var hq := world.hq(player)
+	cam.snap(hq.pos + Vector2(4, 10), 70.0)
+	hud.message("Industrial Command online. Follow the objectives (top right) or press F1 for help.", "info")
+
+
+## Continues a saved match. Returns false if the save cannot be used.
+func load_saved(data: Dictionary) -> bool:
+	var r := SaveGame.restore(data)
+	if r.is_empty():
+		return false
+	world = r.world
+	ais = r.ais
+	seed = r.seed
+	var meta: Dictionary = r.meta
+	player = int(meta.get("player", 0))
+	reveal_all = bool(meta.get("reveal", false))
+	speed_i = int(meta.get("speed_i", 1))
+	_setup_presentation()
+	controller.groups = meta.get("groups", {})
+	hud.restore_state(meta.get("hud", {}))
+	var c: Array = meta.get("cam", [])
+	if c.size() == 4:
+		cam.snap(Vector2(c[0], c[1]), c[2])
+		cam.yaw = c[3]
+	else:
+		var hq := world.hq(player)
+		cam.snap(hq.pos if hq != null else Vector2(world.map.w, world.map.h) * 0.5, 70.0)
+	paused = true
+	hud.message("Game loaded (%s). Paused — press Space to continue." % _clock_text(), "info")
+	return true
+
+
+func _setup_presentation() -> void:
 	view = WorldView.new()
 	add_child(view)
 	view.reveal_all = reveal_all
@@ -44,8 +78,6 @@ func start(p_seed: int = 1, opts: Dictionary = {}) -> void:
 	cam.terrain = view.terrain
 	cam.map_size = Vector2(world.map.w, world.map.h)
 	add_child(cam)
-	var hq := world.hq(player)
-	cam.snap(hq.pos + Vector2(4, 10), 70.0)
 	audio = GameAudio.new()
 	add_child(audio)
 	hud = Hud.new()
@@ -54,9 +86,39 @@ func start(p_seed: int = 1, opts: Dictionary = {}) -> void:
 	add_child(controller)
 	controller.setup(self)
 	hud.setup(self)
-	# Opening messages (the AI's grace period is a design rule, not a timer
-	# the player sees counting down).
-	hud.message("Industrial Command online. Build power and a refinery, then fortify the approaches.", "info")
+
+
+## Writes the quicksave (or `slot`). Not possible once the match is decided.
+func save(slot: String = SaveGame.QUICK) -> bool:
+	if _over or world.winner >= 0:
+		hud.message("The skirmish is over; nothing to save.", "error")
+		return false
+	var meta := {
+		"player": player, "reveal": reveal_all, "speed_i": speed_i,
+		"groups": controller.groups.duplicate(true),
+		"cam": [cam.target.x, cam.target.z, cam.dist, cam.yaw],
+		"hud": hud.save_state(),
+	}
+	var err := SaveGame.write(SaveGame.snapshot(world, ais, seed, meta), slot)
+	if err != OK:
+		hud.message("Saving failed (error %d)." % err, "error")
+		return false
+	hud.message("Game saved (%s game time)." % _clock_text(), "info")
+	audio.play("click")
+	return true
+
+
+## Asks the game to reload the quicksave (the title scene rebuilds the match).
+func request_load() -> void:
+	if not SaveGame.exists():
+		hud.message("No saved game yet (F5 saves).", "error")
+		return
+	finished.emit("load")
+
+
+func _clock_text() -> String:
+	var t := int(world.time)
+	return "%02d:%02d" % [t / 60, t % 60]
 
 
 func set_speed(i: int) -> void:

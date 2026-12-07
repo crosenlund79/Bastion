@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot --path . -s tools/game_shot.gd -- --sim=600 --cam=60,200,40,-35 --out=shot.png
 ## --cam=x,z,dist,yaw_deg   --reveal   --select=type (select player units of a type)
 ## --overlay=geology|power|personnel   --frames=N (frames to render before capture)
+## --help-panel (open the in-game help)
 
 var _m: Match
 var _out := "user://shot.png"
@@ -11,6 +12,7 @@ var _frames := 40
 var _n := 0
 var _cam := []
 var _select := ""
+var _help := false
 
 
 func _initialize() -> void:
@@ -37,6 +39,8 @@ func _initialize() -> void:
 			overlay = a.substr(10)
 		elif a.begins_with("--frames="):
 			_frames = int(a.substr(9))
+		elif a == "--help-panel":
+			_help = true
 	_m = Match.new()
 	root.add_child(_m)
 	_m.start(seed, opts)
@@ -54,6 +58,8 @@ func _initialize() -> void:
 			_m.cam.yaw = deg_to_rad(_cam[3])
 	if overlay != "":
 		_m.hud.set_overlay(overlay)
+	if _help:
+		_m.hud.toggle_help()
 	if _select != "":
 		var ids: Array = []
 		for u in _m.world.army_units(0):
