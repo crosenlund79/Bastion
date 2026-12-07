@@ -182,11 +182,16 @@ Unit tests cover every simulation module, plus these checks:
 - **Not verified:** a *graphics* override in an exported build. It uses the same code path,
   which the unit tests cover.
 
+**GitHub Actions** (`.github/workflows/build.yml`): run 47906427712 on commit d7e2209 succeeded.
+The test job passed. The Windows and Linux export jobs passed and uploaded
+`Bastion_windows_x64_v0.1.0_d7e2209` (≈40 MB zip) and `Bastion_linux_x64_v0.1.0_d7e2209`
+(≈30 MB zip).
+
 **Not run:**
 
 - the manual checklist (`tests/MANUAL_CHECKS.md`), which needs a person at a real machine;
 - GPU frame-rate measurements;
-- the GitHub Actions workflow, which runs after the push.
+
 
 ## Remaining work
 
