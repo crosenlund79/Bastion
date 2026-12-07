@@ -1,0 +1,75 @@
+extends SceneTree
+## Development tool: screenshots of the real game scene. Fast-forwards a
+## match (both sides AI-controlled with --ai-vs-ai) then renders.
+##   godot --path . -s tools/game_shot.gd -- --sim=600 --cam=60,200,40,-35 --out=shot.png
+## --cam=x,z,dist,yaw_deg   --reveal   --select=type (select player units of a type)
+## --overlay=geology|power|personnel   --frames=N (frames to render before capture)
+
+var _m: Match
+var _out := "user://shot.png"
+var _frames := 40
+var _n := 0
+var _cam := []
+var _select := ""
+
+
+func _initialize() -> void:
+	var sim := 0.0
+	var seed := 1
+	var opts := {"ai_vs_ai": true}
+	var overlay := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--sim="):
+			sim = float(a.substr(6))
+		elif a.begins_with("--seed="):
+			seed = int(a.substr(7))
+		elif a.begins_with("--out="):
+			_out = a.substr(6)
+		elif a.begins_with("--cam="):
+			_cam = Array(a.substr(6).split(",")).map(func(x): return float(x))
+		elif a == "--reveal":
+			opts["reveal"] = true
+		elif a == "--human":
+			opts.erase("ai_vs_ai")
+		elif a.begins_with("--select="):
+			_select = a.substr(9)
+		elif a.begins_with("--overlay="):
+			overlay = a.substr(10)
+		elif a.begins_with("--frames="):
+			_frames = int(a.substr(9))
+	_m = Match.new()
+	root.add_child(_m)
+	_m.start(seed, opts)
+	var t0 := Time.get_ticks_msec()
+	var ticks := int(sim / Defs.TICK)
+	for i in ticks:
+		_m._tick()
+		# Keep the effect queues from growing while fast-forwarding.
+		if i % 50 == 0:
+			_m.view.effects._streaks.clear()
+	print("fast-forward %.0fs in %d ms (units %d, buildings %d)" % [sim, Time.get_ticks_msec() - t0, _m.world.units.size(), _m.world.buildings.size()])
+	if _cam.size() >= 3:
+		_m.cam.snap(Vector2(_cam[0], _cam[1]), _cam[2])
+		if _cam.size() >= 4:
+			_m.cam.yaw = deg_to_rad(_cam[3])
+	if overlay != "":
+		_m.hud.set_overlay(overlay)
+	if _select != "":
+		var ids: Array = []
+		for u in _m.world.army_units(0):
+			if u.type == _select or _select == "all":
+				ids.append(u.id)
+		for b in _m.world.army_buildings(0):
+			if b.type == _select:
+				ids.append(b.id)
+		_m.controller.set_selection(ids)
+
+
+func _process(_dt: float) -> bool:
+	_n += 1
+	if _n == _frames:
+		var img := root.get_viewport().get_texture().get_image()
+		img.save_png(_out)
+		print("saved ", _out)
+		return true
+	return false

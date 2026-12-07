@@ -1,0 +1,121 @@
+extends Node
+## Entry point: title screen with skirmish options, then the match.
+## Command-line options (after --): --seed=N, --quick (skip the title),
+## --ai-vs-ai (watch two AI commanders), --reveal (no fog of war).
+
+var _match: Match
+var _menu: Control
+var _seed := 1
+var _opts := {}
+
+
+func _ready() -> void:
+	var quick := false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--seed="):
+			_seed = int(a.substr(7))
+		elif a == "--quick":
+			quick = true
+		elif a == "--ai-vs-ai":
+			_opts["ai_vs_ai"] = true
+		elif a == "--reveal":
+			_opts["reveal"] = true
+	if quick:
+		_start()
+	else:
+		_show_menu()
+
+
+func _show_menu() -> void:
+	_menu = Control.new()
+	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu.theme = UiTheme.get_theme()
+	add_child(_menu)
+	var bg := ColorRect.new()
+	bg.color = Color(0.06, 0.06, 0.05)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_menu.add_child(bg)
+	var tex: Texture2D = AssetResolver.shared().get_texture("ui/title")
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.modulate = Color(1, 1, 1, 0.55)
+		_menu.add_child(tr)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.custom_minimum_size = Vector2(520, 0)
+	panel.position = Vector2(-260, -230)
+	_menu.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	panel.add_child(v)
+	var t := UiTheme.label("BASTION", 54, UiTheme.AMBER)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var st := UiTheme.label("Vertical Slice 001 — Qasr Basin skirmish", 16, UiTheme.DIM)
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(st)
+	var brief := RichTextLabel.new()
+	brief.bbcode_enabled = true
+	brief.fit_content = true
+	brief.text = ("You command the [color=#4c86ea]Bastion Directorate[/color] against the [color=#db3321]Ashkar Consortium[/color].\n" +
+		"Build industry in your heartland, fortify the canyon crossings, survey the basin for rare earths, " +
+		"secure them with Defence Nodes powered by pylon lines, and destroy the enemy's Industrial Command.")
+	v.add_child(brief)
+	var sh := HBoxContainer.new()
+	sh.add_child(UiTheme.label("Map seed  ", 15))
+	var seed_box := SpinBox.new()
+	seed_box.min_value = 1
+	seed_box.max_value = 9999
+	seed_box.value = _seed
+	seed_box.value_changed.connect(func(x): _seed = int(x))
+	sh.add_child(seed_box)
+	v.add_child(sh)
+	var fog := CheckBox.new()
+	fog.text = "Reveal map (no fog of war)"
+	fog.button_pressed = _opts.get("reveal", false)
+	fog.toggled.connect(func(on): _opts["reveal"] = on)
+	v.add_child(fog)
+	var watch := CheckBox.new()
+	watch.text = "Observer: AI vs AI"
+	watch.button_pressed = _opts.get("ai_vs_ai", false)
+	watch.toggled.connect(func(on): _opts["ai_vs_ai"] = on)
+	v.add_child(watch)
+	var b := Button.new()
+	b.text = "Begin skirmish"
+	b.custom_minimum_size = Vector2(0, 44)
+	b.add_theme_font_size_override("font_size", 20)
+	b.pressed.connect(_start)
+	v.add_child(b)
+	var keys := UiTheme.label("Controls: WASD / edges pan · wheel zoom · Q/E rotate · drag select · right click order · Space pause · +/- speed · F1-F4 overlays · T engineering", 12, UiTheme.DIM)
+	keys.autowrap_mode = TextServer.AUTOWRAP_WORD
+	v.add_child(keys)
+	var q := Button.new()
+	q.text = "Quit"
+	q.pressed.connect(func(): get_tree().quit())
+	v.add_child(q)
+
+
+func _start() -> void:
+	if _menu != null:
+		_menu.queue_free()
+		_menu = null
+	if _match != null:
+		_match.queue_free()
+	_match = Match.new()
+	add_child(_match)
+	_match.start(_seed, _opts)
+	_match.finished.connect(_on_finished)
+
+
+func _on_finished(result: String) -> void:
+	var m := _match
+	_match = null
+	m.queue_free()
+	if result == "restart":
+		_start.call_deferred()
+	else:
+		_show_menu.call_deferred()

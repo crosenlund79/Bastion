@@ -1,0 +1,536 @@
+class_name PlayerController
+extends Node
+## Turns mouse and keyboard input into selections and Commands for the
+## player's army. Selection: click, Shift-click (add/remove), drag box,
+## Ctrl-click / double-click (same type on screen), control groups
+## (Ctrl+0-9 set, 0-9 recall, double tap to centre). Orders: right click is
+## contextual (move / attack / repair / harvest / rally / guard friendly);
+## Shift queues. Command modes: A attack-move, P patrol, G guard, R repair,
+## V survey area; build placement with drag for walls and pylons.
+
+signal selection_changed
+
+const DRAG_PX := 6.0
+
+var match_: Match
+var world: SimWorld
+var view: WorldView
+var cam: CameraRig
+var selection: Array = []        ## entity ids
+var groups := {}                  ## int -> Array of ids
+var mode := ""                    ## "" | amove | patrol | guard | repair | survey | attack | build
+var build_type := ""
+var _press_pos := Vector2.ZERO
+var _pressing := false
+var _dragging := false
+var _line_start := Vector2i(-1, -1)
+var _ghost: EntityView
+var _ghost_type := ""
+var _ghost_tile := Vector2i.ZERO
+var _ghost_reason := ""
+var _last_click_t := 0.0
+var _last_click_id := -1
+var _last_group_t := 0.0
+var _last_group := -1
+var box_rect := Rect2()           ## for HUD drawing
+var hover_ground = null           ## Vector3 or null
+var hover_entity: SimEntity = null
+
+
+func setup(m: Match) -> void:
+	match_ = m
+	world = m.world
+	view = m.view
+	cam = m.cam
+
+
+func player() -> int:
+	return match_.player
+
+
+# --- selection --------------------------------------------------------------------
+
+func selected_entities() -> Array:
+	var out: Array = []
+	for id in selection:
+		var e := world.get_entity(id)
+		if e != null and e.alive:
+			out.append(e)
+	return out
+
+
+func selected_units() -> Array:
+	var out: Array = []
+	for e in selected_entities():
+		if e is SimUnit and e.army == player():
+			out.append(e)
+	return out
+
+
+func selected_ids_of(units: Array) -> Array:
+	var out: Array = []
+	for u in units:
+		out.append(u.id)
+	return out
+
+
+func set_selection(ids: Array) -> void:
+	selection = ids
+	view.selected.clear()
+	for id in ids:
+		view.selected[id] = true
+	selection_changed.emit()
+
+
+func _prune() -> void:
+	var keep: Array = []
+	for id in selection:
+		var e := world.get_entity(id)
+		if e != null and e.alive and view.views.has(id) and view.views[id].visible:
+			keep.append(id)
+	if keep.size() != selection.size():
+		set_selection(keep)
+
+
+func _process(_dt: float) -> void:
+	_prune()
+	var mp := get_viewport().get_mouse_position()
+	hover_ground = cam.ground_point(mp)
+	hover_entity = null
+	if not _over_ui(mp):
+		hover_entity = view.pick(cam.camera, mp)
+	view.hovered = hover_entity.id if hover_entity != null else -1
+	_update_ghost()
+
+
+func _over_ui(p: Vector2) -> bool:
+	return match_.hud.blocks_point(p)
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if match_.hud.modal_open():
+		return
+	if cam.handle_input(ev):
+		get_viewport().set_input_as_handled()
+		return
+	if ev is InputEventMouseButton:
+		_mouse_button(ev)
+	elif ev is InputEventMouseMotion:
+		if _pressing:
+			var mm := ev as InputEventMouseMotion
+			if mm.position.distance_to(_press_pos) > DRAG_PX:
+				_dragging = true
+			if _dragging and mode != "build":
+				box_rect = Rect2(_press_pos, mm.position - _press_pos).abs()
+	elif ev is InputEventKey and ev.pressed and not ev.echo:
+		_key(ev)
+
+
+func _mouse_button(mb: InputEventMouseButton) -> void:
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		if mb.pressed:
+			_pressing = true
+			_dragging = false
+			_press_pos = mb.position
+			if mode == "build" and (build_type == "wall" or build_type == "pylon"):
+				_line_start = _ghost_tile
+			return
+		# release
+		var was_drag := _dragging
+		_pressing = false
+		_dragging = false
+		box_rect = Rect2()
+		if mode == "build":
+			_place(mb.shift_pressed, was_drag)
+			return
+		if mode != "":
+			_mode_click(mb.position, mb.shift_pressed)
+			return
+		if was_drag:
+			_box_select(Rect2(_press_pos, mb.position - _press_pos).abs(), mb.shift_pressed)
+		else:
+			_click_select(mb.position, mb.shift_pressed, mb.ctrl_pressed, mb.double_click)
+	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		if mode != "":
+			cancel_mode()
+			return
+		_context_order(mb.position, mb.shift_pressed)
+
+
+func _click_select(p: Vector2, add: bool, same_type: bool, dbl: bool) -> void:
+	var e := view.pick(cam.camera, p)
+	if e == null:
+		if not add:
+			set_selection([])
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if (dbl or (now - _last_click_t < 0.35 and _last_click_id == e.id)) and e.army == player():
+		same_type = true
+	_last_click_t = now
+	_last_click_id = e.id
+	if same_type and e.army == player():
+		var ids: Array = []
+		for id in view.views:
+			var o := world.get_entity(id)
+			if o != null and o.alive and o.army == player() and o.type == e.type and _on_screen(o):
+				ids.append(id)
+		if add:
+			for id in selection:
+				if not ids.has(id):
+					ids.append(id)
+		set_selection(ids)
+		return
+	if add:
+		var ids := selection.duplicate()
+		if ids.has(e.id):
+			ids.erase(e.id)
+		elif e.army == player() and _all_own():
+			ids.append(e.id)
+		else:
+			ids = [e.id]
+		set_selection(ids)
+	else:
+		set_selection([e.id])
+
+
+func _all_own() -> bool:
+	for e in selected_entities():
+		if e.army != player():
+			return false
+	return true
+
+
+func _on_screen(e: SimEntity) -> bool:
+	var v: EntityView = view.views.get(e.id)
+	if v == null or not v.visible or cam.camera.is_position_behind(v.position):
+		return false
+	var sp := cam.camera.unproject_position(v.position)
+	return get_viewport().get_visible_rect().has_point(sp)
+
+
+func _box_select(r: Rect2, add: bool) -> void:
+	var units: Array = []
+	var blds: Array = []
+	for id in view.views:
+		var v: EntityView = view.views[id]
+		if not v.visible:
+			continue
+		var e := world.get_entity(id)
+		if e == null or not e.alive or e.army != player():
+			continue
+		var c := v.position + Vector3(0, v.model_h * 0.4, 0)
+		if cam.camera.is_position_behind(c):
+			continue
+		if r.has_point(cam.camera.unproject_position(c)):
+			if e is SimUnit:
+				units.append(id)
+			else:
+				blds.append(id)
+	var ids: Array = units if not units.is_empty() else blds
+	if add:
+		var merged := selection.duplicate()
+		for id in ids:
+			if not merged.has(id):
+				merged.append(id)
+		ids = merged
+	set_selection(ids)
+
+
+# --- orders -------------------------------------------------------------------------
+
+func _ground_tile(p: Vector2) -> Vector2:
+	var g = cam.ground_point(p)
+	if g == null:
+		return Vector2.INF
+	return Vector2(g.x, g.z)
+
+
+func _context_order(p: Vector2, queue: bool) -> void:
+	var units := selected_units()
+	var target := view.pick(cam.camera, p)
+	var gp := _ground_tile(p)
+	if units.is_empty():
+		# Production buildings: set the rally point.
+		for e in selected_entities():
+			if e is SimBuilding and e.army == player() and e.def.has("produces") and gp != Vector2.INF:
+				match_.issue({"type": "rally", "building": e.id, "pos": gp})
+				match_.audio.play("ack")
+		return
+	var ids := selected_ids_of(units)
+	if target != null and target.army != player():
+		if match_.issue({"type": "attack", "units": ids, "target": target.id, "queue": queue}):
+			match_.audio.play("ack_attack")
+			_marker(target.pos, Color(1, 0.3, 0.2))
+			return
+	if target != null and target.army == player() and target is SimBuilding:
+		var cons: Array = []
+		for u in units:
+			if u.is_constructor():
+				cons.append(u.id)
+		if not cons.is_empty() and (target.hp < target.max_hp or not target.built):
+			if not target.built:
+				match_.issue({"type": "construct", "units": cons, "site": target.id, "queue": queue})
+			else:
+				match_.issue({"type": "repair", "units": cons, "target": target.id, "queue": queue})
+			match_.audio.play("ack")
+			return
+	if target != null and target.army == player() and target is SimUnit and target.id not in ids:
+		match_.issue({"type": "guard", "units": ids, "target": target.id, "queue": queue})
+		match_.audio.play("ack")
+		return
+	if gp == Vector2.INF:
+		return
+	# Harvesters ordered onto a known deposit mine it.
+	var dep_i: int = world.map.deposit_at[world.map.idx(int(gp.x), int(gp.y))] if world.map.in_bounds(int(gp.x), int(gp.y)) else -1
+	var harv: Array = []
+	for u in units:
+		if u.is_harvester():
+			harv.append(u.id)
+	if dep_i >= 0 and not harv.is_empty() and world.map.deposits[dep_i].is_known(player()):
+		match_.issue({"type": "harvest", "units": harv, "deposit": dep_i})
+		match_.audio.play("ack")
+		_marker(gp, Color(0.4, 0.9, 1.0))
+		return
+	match_.issue({"type": "move", "units": ids, "pos": gp, "queue": queue})
+	match_.audio.play("ack")
+	_marker(gp, Color(0.4, 1.0, 0.4))
+
+
+func _marker(p: Vector2, c: Color) -> void:
+	match_.hud.add_marker(p, c)
+
+
+func set_mode(m: String) -> void:
+	if selected_units().is_empty() and m != "build":
+		return
+	mode = m
+	match_.hud.set_cursor_hint(m)
+
+
+func cancel_mode() -> void:
+	mode = ""
+	build_type = ""
+	_line_start = Vector2i(-1, -1)
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+		_ghost_type = ""
+	view.terrain.set_grid(0.0)
+	match_.hud.set_cursor_hint("")
+
+
+func _mode_click(p: Vector2, queue: bool) -> void:
+	var ids := selected_ids_of(selected_units())
+	var gp := _ground_tile(p)
+	var target := view.pick(cam.camera, p)
+	var ok := false
+	match mode:
+		"amove":
+			if target != null and target.army != player():
+				ok = match_.issue({"type": "attack", "units": ids, "target": target.id, "queue": queue})
+			elif gp != Vector2.INF:
+				ok = match_.issue({"type": "amove", "units": ids, "pos": gp, "queue": queue})
+				_marker(gp, Color(1, 0.5, 0.2))
+		"patrol":
+			if gp != Vector2.INF:
+				ok = match_.issue({"type": "patrol", "units": ids, "pos": gp, "queue": queue})
+				_marker(gp, Color(0.4, 0.7, 1.0))
+		"guard":
+			if target != null and target.army == player():
+				ok = match_.issue({"type": "guard", "units": ids, "target": target.id, "queue": queue})
+		"repair":
+			if target != null and target.army == player() and target is SimBuilding:
+				ok = match_.issue({"type": "repair", "units": ids, "target": target.id, "queue": queue})
+		"survey":
+			if gp != Vector2.INF:
+				ok = match_.issue({"type": "survey", "units": ids, "pos": gp, "queue": queue})
+				_marker(gp, Color(0.4, 0.9, 1.0))
+	if ok:
+		match_.audio.play("ack")
+	if not queue:
+		cancel_mode()
+
+
+# --- construction -----------------------------------------------------------------------
+
+func begin_build(type: String) -> void:
+	var cons: Array = []
+	for u in selected_units():
+		if u.is_constructor():
+			cons.append(u)
+	if cons.is_empty():
+		return
+	mode = "build"
+	build_type = type
+	view.terrain.set_grid(0.35)
+	match_.hud.set_cursor_hint("build")
+
+
+func _update_ghost() -> void:
+	if mode != "build":
+		return
+	if _ghost_type != build_type:
+		if _ghost != null:
+			_ghost.queue_free()
+		_ghost = EntityView.make_model(build_type, player())
+		_ghost.set_shadows(false)
+		view.add_child(_ghost)
+		_ghost_type = build_type
+		_ghost.set_param("ghost", 0.25)
+	if hover_ground == null:
+		_ghost.visible = false
+		return
+	_ghost.visible = true
+	var size: Vector2i = Defs.BUILDINGS[build_type].size
+	var g: Vector3 = hover_ground
+	var tile := Vector2i(int(floor(g.x - size.x * 0.5 + 0.5)), int(floor(g.z - size.y * 0.5 + 0.5)))
+	_ghost_tile = tile
+	var centre := Vector2(tile.x + size.x * 0.5, tile.y + size.y * 0.5)
+	_ghost.position = Vector3(centre.x, view.terrain.height_at(centre), centre.y)
+	_ghost_reason = Commands.can_place(world, player(), build_type, tile)
+	if _ghost_reason == "" and not world.armies[player()].can_afford(Defs.BUILDINGS[build_type].cost):
+		_ghost_reason = "Construction will wait for materials"
+		_ghost.set_param("hl_color", Color(1.0, 0.8, 0.2))
+	else:
+		_ghost.set_param("hl_color", Color(0.3, 1.0, 0.4) if _ghost_reason == "" else Color(1.0, 0.2, 0.15))
+	_ghost.set_param("highlight", 0.9)
+
+
+func ghost_reason() -> String:
+	return _ghost_reason if mode == "build" else ""
+
+
+func line_preview() -> Array:
+	if mode != "build" or not _pressing or _line_start.x < 0:
+		return []
+	return Commands.line_tiles(_line_start, _ghost_tile, 1 if build_type == "wall" else 10)
+
+
+func _place(keep: bool, was_drag: bool) -> void:
+	var ids: Array = []
+	for u in selected_units():
+		if u.is_constructor():
+			ids.append(u.id)
+	if ids.is_empty():
+		cancel_mode()
+		return
+	var ok := false
+	if was_drag and (build_type == "wall" or build_type == "pylon") and _line_start.x >= 0:
+		ok = match_.issue({"type": "build_line", "units": ids, "building": build_type,
+			"from": _line_start, "to": _ghost_tile, "queue": keep})
+	else:
+		var reason := Commands.can_place(world, player(), build_type, _ghost_tile)
+		if reason != "":
+			match_.hud.message(reason, "error")
+			match_.audio.play("error")
+			_line_start = Vector2i(-1, -1)
+			return
+		ok = match_.issue({"type": "build", "units": ids, "building": build_type, "tile": _ghost_tile, "queue": keep})
+	_line_start = Vector2i(-1, -1)
+	if ok:
+		match_.audio.play("place")
+	if not keep:
+		cancel_mode()
+
+
+# --- keys ---------------------------------------------------------------------------
+
+func _key(k: InputEventKey) -> void:
+	var code := k.keycode
+	if code >= KEY_0 and code <= KEY_9:
+		var g := code - KEY_0
+		if k.ctrl_pressed:
+			groups[g] = selection.duplicate()
+			match_.hud.message("Group %d assigned (%d)" % [g, selection.size()], "info")
+		elif k.shift_pressed:
+			var ids: Array = selection.duplicate()
+			for id in groups.get(g, []):
+				if not ids.has(id):
+					ids.append(id)
+			set_selection(ids)
+		else:
+			var ids: Array = []
+			for id in groups.get(g, []):
+				var e := world.get_entity(id)
+				if e != null and e.alive:
+					ids.append(id)
+			groups[g] = ids
+			var now := Time.get_ticks_msec() / 1000.0
+			if _last_group == g and now - _last_group_t < 0.4:
+				centre_on_selection()
+			_last_group = g
+			_last_group_t = now
+			set_selection(ids)
+		get_viewport().set_input_as_handled()
+		return
+	var ids := selected_ids_of(selected_units())
+	match code:
+		KEY_ESCAPE:
+			if mode != "":
+				cancel_mode()
+			else:
+				match_.hud.toggle_menu()
+		KEY_SPACE:
+			match_.toggle_pause()
+		KEY_EQUAL, KEY_KP_ADD:
+			match_.set_speed(match_.speed_i + 1)
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			match_.set_speed(match_.speed_i - 1)
+		KEY_F1:
+			match_.hud.set_overlay("")
+		KEY_F2:
+			match_.hud.set_overlay("geology")
+		KEY_F3:
+			match_.hud.set_overlay("power")
+		KEY_F4:
+			match_.hud.set_overlay("personnel")
+		KEY_T:
+			match_.hud.toggle_research()
+		KEY_HOME:
+			cam.focus(world.hq(player()).pos if world.hq(player()) != null else cam.map_size * 0.5, 70.0)
+		KEY_C:
+			if not k.ctrl_pressed:
+				centre_on_selection()
+		_:
+			if ids.is_empty():
+				return
+			match code:
+				KEY_A:
+					if not k.ctrl_pressed:
+						set_mode("amove")
+				KEY_P:
+					set_mode("patrol")
+				KEY_G:
+					set_mode("guard")
+				KEY_R:
+					set_mode("repair")
+				KEY_V:
+					set_mode("survey")
+				KEY_S:
+					if not k.ctrl_pressed:
+						match_.issue({"type": "stop", "units": ids})
+				KEY_H:
+					match_.issue({"type": "hold", "units": ids})
+				KEY_Z:
+					set_stance(SimUnit.STANCE_AGGRESSIVE)
+				KEY_X:
+					set_stance(SimUnit.STANCE_DEFENSIVE)
+				KEY_B:
+					set_stance(SimUnit.STANCE_HOLD_FIRE)
+
+
+func set_stance(s: int) -> void:
+	var ids := selected_ids_of(selected_units())
+	if not ids.is_empty():
+		match_.issue({"type": "stance", "units": ids, "stance": s})
+		match_.audio.play("ack")
+
+
+func centre_on_selection() -> void:
+	var es := selected_entities()
+	if es.is_empty():
+		return
+	var c := Vector2.ZERO
+	for e in es:
+		c += e.pos
+	cam.focus(c / es.size())

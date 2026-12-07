@@ -1,0 +1,737 @@
+class_name Hud
+extends CanvasLayer
+## The player's interface: resources and power, personnel, game time and
+## speed; notifications; minimap; selection panel; contextual command card
+## (orders, construction, production); the engineering panel; intelligence
+## overlays (geology, power, personnel); pause menu and end screen.
+
+var match_: Match
+var root: Control
+var overlay: WorldOverlay
+var minimap: Minimap
+var markers: Array = []     ## {p, c, t} order confirmations
+var alerts: Array = []      ## {p, t} attack pings
+var overlay_mode := ""
+var _top: Label
+var _top_power: Label
+var _top_pers: Label
+var _top_eng: Label
+var _top_time: Label
+var _power_bar: ProgressBar
+var _notes: VBoxContainer
+var _sel_panel: PanelContainer
+var _sel_text: RichTextLabel
+var _sel_icons: HFlowContainer
+var _cmd_grid: GridContainer
+var _cmd_sig := ""
+var _sel_sig := ""
+var _eng_panel: PanelContainer
+var _eng_list: VBoxContainer
+var _eng_sig := ""
+var _menu: PanelContainer
+var _end: PanelContainer
+var _hint: Label
+var _overlay_btns := {}
+var _refresh_t := 0.0
+var _overlay_t := 0.0
+var _icons := {}
+var _resolver: AssetResolver
+
+
+func setup(m: Match) -> void:
+	match_ = m
+	_resolver = AssetResolver.shared()
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UiTheme.get_theme()
+	add_child(root)
+	overlay = WorldOverlay.new()
+	overlay.setup(m)
+	root.add_child(overlay)
+	_build_top()
+	_build_notes()
+	_build_bottom()
+	_build_engineering()
+	_build_menu()
+	_hint = UiTheme.label("", 15, UiTheme.AMBER)
+	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hint.position = Vector2(-200, 46)
+	_hint.size = Vector2(400, 24)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_hint)
+	m.controller.selection_changed.connect(_on_selection)
+
+
+# --- layout ---------------------------------------------------------------------------
+
+func _build_top() -> void:
+	var bar := PanelContainer.new()
+	bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	bar.offset_bottom = 34
+	root.add_child(bar)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	bar.add_child(h)
+	var title := UiTheme.label("BASTION", 16, UiTheme.AMBER)
+	h.add_child(title)
+	_top = UiTheme.label("", 15)
+	h.add_child(_top)
+	var pv := HBoxContainer.new()
+	pv.add_theme_constant_override("separation", 6)
+	_top_power = UiTheme.label("", 15)
+	pv.add_child(_top_power)
+	_power_bar = ProgressBar.new()
+	_power_bar.custom_minimum_size = Vector2(90, 12)
+	_power_bar.show_percentage = false
+	_power_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pv.add_child(_power_bar)
+	h.add_child(pv)
+	_top_pers = UiTheme.label("", 15)
+	h.add_child(_top_pers)
+	_top_eng = UiTheme.label("", 14, UiTheme.CYAN)
+	_top_eng.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_top_eng.clip_text = true
+	h.add_child(_top_eng)
+	for o in [["geology", "Geology F2"], ["power", "Power F3"], ["personnel", "Personnel F4"]]:
+		var b := Button.new()
+		b.text = o[1]
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		var mode: String = o[0]
+		b.pressed.connect(func(): set_overlay("" if overlay_mode == mode else mode))
+		h.add_child(b)
+		_overlay_btns[mode] = b
+	var eb := Button.new()
+	eb.text = "Engineering T"
+	eb.focus_mode = Control.FOCUS_NONE
+	eb.pressed.connect(toggle_research)
+	h.add_child(eb)
+	_top_time = UiTheme.label("", 15)
+	h.add_child(_top_time)
+	var mb := Button.new()
+	mb.text = "Menu"
+	mb.focus_mode = Control.FOCUS_NONE
+	mb.pressed.connect(toggle_menu)
+	h.add_child(mb)
+
+
+func _build_notes() -> void:
+	_notes = VBoxContainer.new()
+	_notes.position = Vector2(10, 44)
+	_notes.custom_minimum_size = Vector2(430, 0)
+	_notes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_notes)
+
+
+func _build_bottom() -> void:
+	var bottom := HBoxContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_top = -230
+	bottom.add_theme_constant_override("separation", 4)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bottom)
+	var mp := PanelContainer.new()
+	mp.custom_minimum_size = Vector2(230, 230)
+	bottom.add_child(mp)
+	minimap = Minimap.new()
+	minimap.setup(match_)
+	minimap.custom_minimum_size = Vector2(218, 218)
+	mp.add_child(minimap)
+	_sel_panel = PanelContainer.new()
+	_sel_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(_sel_panel)
+	var sv := VBoxContainer.new()
+	_sel_panel.add_child(sv)
+	_sel_icons = HFlowContainer.new()
+	sv.add_child(_sel_icons)
+	_sel_text = RichTextLabel.new()
+	_sel_text.bbcode_enabled = true
+	_sel_text.fit_content = false
+	_sel_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_sel_text.scroll_active = false
+	_sel_text.add_theme_font_size_override("normal_font_size", 14)
+	_sel_text.add_theme_font_size_override("bold_font_size", 16)
+	sv.add_child(_sel_text)
+	var cp := PanelContainer.new()
+	cp.custom_minimum_size = Vector2(420, 230)
+	bottom.add_child(cp)
+	_cmd_grid = GridContainer.new()
+	_cmd_grid.columns = 5
+	_cmd_grid.add_theme_constant_override("h_separation", 4)
+	_cmd_grid.add_theme_constant_override("v_separation", 4)
+	cp.add_child(_cmd_grid)
+
+
+func _build_engineering() -> void:
+	_eng_panel = PanelContainer.new()
+	_eng_panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	_eng_panel.position = Vector2(-560, -320)
+	_eng_panel.custom_minimum_size = Vector2(540, 0)
+	_eng_panel.visible = false
+	root.add_child(_eng_panel)
+	var v := VBoxContainer.new()
+	_eng_panel.add_child(v)
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	var t := UiTheme.label("ENGINEERING", 17, UiTheme.AMBER)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(t)
+	var x := Button.new()
+	x.text = "Close"
+	x.focus_mode = Control.FOCUS_NONE
+	x.pressed.connect(toggle_research)
+	h.add_child(x)
+	v.add_child(UiTheme.label("Knowledge comes from research institutes; programmes also consume\nmaterials. Rare-earth programmes need rare earths in stock to progress.", 12, UiTheme.DIM))
+	_eng_list = VBoxContainer.new()
+	v.add_child(_eng_list)
+
+
+func _build_menu() -> void:
+	_menu = _modal("PAUSED", [
+		["Resume", toggle_menu],
+		["Restart skirmish", func(): match_.finished.emit("restart")],
+		["Quit to title", func(): match_.finished.emit("menu")],
+	])
+	_end = _modal("", [
+		["Continue watching", func(): _end.visible = false],
+		["New skirmish", func(): match_.finished.emit("restart")],
+		["Quit to title", func(): match_.finished.emit("menu")],
+	])
+
+
+func _modal(title: String, buttons: Array) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.custom_minimum_size = Vector2(380, 0)
+	p.position = Vector2(-190, -150)
+	p.visible = false
+	root.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	var l := UiTheme.label(title, 24, UiTheme.AMBER)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.name = "Title"
+	v.add_child(l)
+	var info := RichTextLabel.new()
+	info.name = "Info"
+	info.bbcode_enabled = true
+	info.fit_content = true
+	info.custom_minimum_size = Vector2(360, 0)
+	v.add_child(info)
+	for b in buttons:
+		var bt := Button.new()
+		bt.text = b[0]
+		bt.custom_minimum_size = Vector2(0, 36)
+		bt.pressed.connect(b[1])
+		v.add_child(bt)
+	return p
+
+
+# --- queries from the controller ------------------------------------------------------------
+
+func blocks_point(p: Vector2) -> bool:
+	var h := root.get_viewport_rect().size.y
+	if p.y < 36 or p.y > h - 230:
+		return true
+	for c in [_eng_panel, _menu, _end]:
+		if c.visible and c.get_global_rect().has_point(p):
+			return true
+	return false
+
+
+func modal_open() -> bool:
+	return _menu.visible
+
+
+func set_cursor_hint(mode: String) -> void:
+	var t := ""
+	match mode:
+		"amove": t = "ATTACK-MOVE: left click a destination or target (right click cancels)"
+		"patrol": t = "PATROL: left click the far point (Shift adds waypoints)"
+		"guard": t = "GUARD: left click a friendly unit or structure"
+		"repair": t = "REPAIR: left click a damaged structure"
+		"survey": t = "SURVEY: left click the centre of the area to survey"
+		"build": t = "PLACE: left click (Shift keeps placing; drag for wall / pylon lines) — right click cancels"
+	_hint.text = t
+
+
+func add_marker(p: Vector2, c: Color) -> void:
+	markers.append({"p": p, "c": c, "t": 0.0})
+
+
+func message(text: String, kind: String = "info", pos: Vector2 = Vector2.INF) -> void:
+	var b := Button.new()
+	b.flat = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.text = "%s  %s" % [_clock(), text]
+	b.focus_mode = Control.FOCUS_NONE
+	var c := UiTheme.TEXT
+	match kind:
+		"attack", "loss", "error", "power": c = UiTheme.BAD
+		"discovery", "research": c = UiTheme.CYAN
+		"built": c = UiTheme.GOOD
+	b.add_theme_color_override("font_color", c)
+	b.add_theme_font_size_override("font_size", 14)
+	b.set_meta("t", 0.0)
+	if pos != Vector2.INF:
+		b.pressed.connect(func(): match_.cam.focus(pos))
+		b.tooltip_text = "Click to view"
+	else:
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notes.add_child(b)
+	while _notes.get_child_count() > 7:
+		_notes.get_child(0).free()
+
+
+func _clock() -> String:
+	var t := int(match_.world.time)
+	return "%02d:%02d" % [t / 60, t % 60]
+
+
+func handle_event(ev: Dictionary) -> void:
+	var pl := match_.player
+	match ev.type:
+		"notify":
+			if ev.army == pl:
+				message(ev.text, ev.kind, ev.pos)
+				if ev.kind == "attack" and ev.pos != Vector2.INF:
+					alerts.append({"p": ev.pos, "t": 0.0})
+		"discovered":
+			if ev.army == pl:
+				_overlay_t = 0.0
+
+
+# --- per-frame ----------------------------------------------------------------------------------
+
+func _process(dt: float) -> void:
+	for m in markers:
+		m.t += dt * 1.5
+	markers = markers.filter(func(m): return m.t < 1.0)
+	for a in alerts:
+		a.t += dt
+	alerts = alerts.filter(func(a): return a.t < 4.0)
+	for c in _notes.get_children():
+		var t: float = c.get_meta("t") + dt
+		c.set_meta("t", t)
+		c.modulate.a = clampf(1.6 - t / 12.0, 0.0, 1.0)
+		if t > 19.0:
+			c.queue_free()
+	_refresh_t -= dt
+	if _refresh_t <= 0.0:
+		_refresh_t = 0.2
+		_refresh_top()
+		_refresh_selection()
+		_refresh_commands()
+		if _eng_panel.visible:
+			_refresh_engineering()
+	_overlay_t -= dt
+	if overlay_mode != "" and _overlay_t <= 0.0:
+		_overlay_t = 1.0
+		_update_overlay()
+
+
+func _refresh_top() -> void:
+	var w := match_.world
+	var a: Army = w.armies[match_.player]
+	_top.text = "ORE %d    RARE EARTHS %d" % [int(a.res.ore), int(a.res.rare)]
+	var surplus := a.power_gen - a.power_use
+	_top_power.text = "POWER %d / %d MW" % [int(a.power_use), int(a.power_gen)]
+	_top_power.add_theme_color_override("font_color", UiTheme.GOOD if surplus >= 0 else UiTheme.BAD)
+	_power_bar.value = clampf(a.power_use / maxf(a.power_gen, 1.0), 0.0, 1.0) * 100.0
+	_power_bar.tooltip_text = "Supply to defences %d%%, to industry %d%%" % [int(a.power_def_eff * 100), int(a.power_ind_eff * 100)]
+	var crews := w.crew_count(match_.player)
+	_top_pers.text = "PERSONNEL %d on duty · %d reserve" % [crews, a.reserves.size()]
+	if a.research_queue.is_empty():
+		_top_eng.text = "Engineering idle"
+	else:
+		var t: String = a.research_queue[0]
+		var d: Dictionary = Defs.TECHS[t]
+		_top_eng.text = "Engineering: %s %d%%%s" % [d.name, int(a.research_progress / d.time * 100.0),
+			("  — " + a.research_stalled) if a.research_stalled != "" else ""]
+	var spd: float = Match.SPEEDS[match_.speed_i]
+	_top_time.text = "%s  %s" % [_clock(), "PAUSED" if match_.paused else "x%.1f" % spd]
+	_top_time.add_theme_color_override("font_color", UiTheme.AMBER if match_.paused else UiTheme.TEXT)
+
+
+func icon(type: String) -> Texture2D:
+	if not _icons.has(type):
+		_icons[type] = _resolver.get_texture("icons/" + type)
+	return _icons[type]
+
+
+func _on_selection() -> void:
+	_sel_sig = ""
+	_cmd_sig = ""
+	_refresh_t = 0.0
+
+
+# --- selection panel ---------------------------------------------------------------------------
+
+func _refresh_selection() -> void:
+	var ents: Array = match_.controller.selected_entities()
+	var sig := ""
+	for e in ents:
+		sig += "%d," % e.id
+	if sig != _sel_sig:
+		_sel_sig = sig
+		for c in _sel_icons.get_children():
+			c.queue_free()
+		if ents.size() > 1:
+			var counts := {}
+			for e in ents:
+				counts[e.type] = counts.get(e.type, 0) + 1
+			for t in counts:
+				var b := Button.new()
+				b.icon = icon(t)
+				b.expand_icon = true
+				b.custom_minimum_size = Vector2(56, 56)
+				b.text = "%d" % counts[t]
+				b.tooltip_text = _name_of(t)
+				b.focus_mode = Control.FOCUS_NONE
+				var tt: String = t
+				b.pressed.connect(func(): _select_type(tt))
+				_sel_icons.add_child(b)
+	if ents.is_empty():
+		_sel_text.text = "[color=#9a9580]No selection. Drag to select units; click structures to manage them.\nRight click to order. Space pauses (orders can still be given).[/color]"
+	elif ents.size() == 1:
+		_sel_text.text = _describe(ents[0])
+	else:
+		_sel_text.text = "[b]%d selected[/b]   %s" % [ents.size(), _group_summary(ents)]
+
+
+func _select_type(t: String) -> void:
+	var ids: Array = []
+	for e in match_.controller.selected_entities():
+		if e.type == t:
+			ids.append(e.id)
+	match_.controller.set_selection(ids)
+
+
+func _name_of(t: String) -> String:
+	if Defs.UNITS.has(t):
+		return Defs.UNITS[t].name
+	if Defs.BUILDINGS.has(t):
+		return Defs.BUILDINGS[t].name
+	return t
+
+
+func _group_summary(ents: Array) -> String:
+	var hp := 0.0
+	var mhp := 0.0
+	for e in ents:
+		hp += e.hp
+		mhp += e.max_hp
+	var st := _stance_of(ents)
+	return "Integrity %d%%   Stance: %s" % [int(hp / maxf(mhp, 1) * 100), st]
+
+
+func _stance_of(ents: Array) -> String:
+	var names := ["Aggressive", "Defensive", "Hold fire"]
+	var s := -1
+	for e in ents:
+		if e is SimUnit and e.has_weapons():
+			if s == -1:
+				s = e.stance
+			elif s != e.stance:
+				return "Mixed"
+	return names[s] if s >= 0 else "—"
+
+
+func _hex(c: Color) -> String:
+	return c.to_html(false)
+
+
+func _describe(e: SimEntity) -> String:
+	var w := match_.world
+	var own := e.army == match_.player
+	var s := "[b]%s[/b]   [color=#%s]%s[/color]\n" % [_name_of(e.type), _hex(ViewStyle.team(e.army)), w.armies[e.army].name]
+	var hpc := UiTheme.GOOD if e.hp_frac() > 0.6 else (UiTheme.AMBER if e.hp_frac() > 0.3 else UiTheme.BAD)
+	s += "Integrity [color=#%s]%d / %d[/color]   Armour: %s\n" % [_hex(hpc), int(e.hp), int(e.max_hp), e.armour]
+	if e is SimUnit:
+		var u := e as SimUnit
+		s += "[color=#9a9580]%s[/color]\n" % u.def.role
+		if not own:
+			return s
+		if u.has_weapons():
+			var ranges: Array = []
+			for wp in u.weapons:
+				ranges.append("%s %.0f" % [wp.def.kind, Combat.weapon_range(w, u, wp, null)])
+			s += "Weapons: %s   Stance: %s   Kills: %d\n" % [", ".join(ranges), _stance_of([u]), u.kills]
+		if u.is_harvester():
+			var states := ["seeking a deposit", "driving to deposit", "extracting", "returning to refinery", "unloading", "waiting"]
+			s += "Cargo: %d %s   %s\n" % [int(u.cargo), "rare earths" if u.cargo_type == "rare" else "ore", states[clampi(u.h_state, 0, 5)]]
+			if u.h_deposit >= 0:
+				var d: Deposit = w.map.deposits[u.h_deposit]
+				s += "Deposit richness %d%%\n" % int(d.richness() * 100)
+		if u.type == "survey":
+			s += "Auto-survey: %s   Scan radius %.0f\n" % ["on" if u.auto_survey else "off", Survey.scan_radius(w.armies[u.army])]
+		var o := u.current_order()
+		s += "Orders: %s%s" % [o.get("t", "hold position" if u.hold else "idle"), (" (+%d queued)" % (u.orders.size() - 1)) if u.orders.size() > 1 else ""]
+		return s
+	var b := e as SimBuilding
+	s += "[color=#9a9580]%s[/color]\n" % b.def.role
+	if not own:
+		return s
+	if not b.built:
+		s += "Under construction %d%%\n" % int(b.progress * 100)
+		return s
+	var pw: float = b.def.power
+	if pw > 0:
+		s += "Generating %d MW (crew efficiency %d%%)\n" % [int(pw * (0.4 + 0.6 * b.staff_eff()) * (1.0 + b.xp_bonus())), int(b.staff_eff() * 100)]
+	elif pw < 0:
+		var pc := UiTheme.GOOD if b.power_eff > 0.95 else (UiTheme.AMBER if b.power_eff > 0.05 else UiTheme.BAD)
+		var st := "connected" if b.connected else "NOT CONNECTED"
+		s += "Power: [color=#%s]%d%% supplied[/color] (%d MW, %s)\n" % [_hex(pc), int(b.power_eff * 100), int(-pw), st]
+	if b.staff_required() > 0:
+		var xp := b.avg_xp()
+		s += "Crew %d / %d   %s (avg %d XP, +%d%%)   Efficiency %d%%\n" % [b.crew.size(), b.staff_required(),
+			Defs.level_name(xp), int(xp), int(b.xp_bonus() * 100), int(b.efficiency() * 100)]
+	if b.type == "node":
+		s += "Defence zone radius %d tiles\n" % Defs.NODE_ZONE_RADIUS
+	if b.type == "refinery" and b.unloader >= 0:
+		s += "Receiving a harvester load\n"
+	if not b.queue.is_empty():
+		var q: Array = []
+		for t in b.queue:
+			q.append(_name_of(t))
+		var head: String = b.queue[0]
+		s += "Producing %s %d%%%s\nQueue: %s%s\n" % [_name_of(head), int(b.prod_progress / float(Defs.UNITS[head].time) * 100.0),
+			("  — " + b.stalled) if b.stalled != "" else "", ", ".join(q), "  (repeat)" if b.repeat else ""]
+	elif b.stalled != "":
+		s += "[color=#ff5a48]%s[/color]\n" % b.stalled
+	return s
+
+
+# --- command card ----------------------------------------------------------------------------
+
+func _refresh_commands() -> void:
+	var ctl := match_.controller
+	var ents: Array = ctl.selected_entities()
+	var w := match_.world
+	var pl := match_.player
+	var a: Army = w.armies[pl]
+	var cmds: Array = []   # [label, icon type or "", tooltip, enabled, callable, key]
+	var units: Array = ctl.selected_units()
+	if not units.is_empty():
+		var armed := false
+		var cons := false
+		var survey := false
+		for u in units:
+			armed = armed or u.has_weapons()
+			cons = cons or u.is_constructor()
+			survey = survey or u.type == "survey"
+		cmds.append(["Stop S", "", "Cancel all orders.", true, func(): match_.issue({"type": "stop", "units": ctl.selected_ids_of(ctl.selected_units())})])
+		cmds.append(["Hold H", "", "Hold position: engage only what comes into range.", true, func(): match_.issue({"type": "hold", "units": ctl.selected_ids_of(ctl.selected_units())})])
+		cmds.append(["Patrol P", "", "Patrol between here and a point (Shift adds waypoints).", true, func(): ctl.set_mode("patrol")])
+		cmds.append(["Guard G", "", "Escort and protect a friendly unit or structure.", true, func(): ctl.set_mode("guard")])
+		if armed:
+			cmds.append(["Attack-move A", "", "Move, engaging enemies met on the way.", true, func(): ctl.set_mode("amove")])
+			cmds.append(["Aggressive Z", "", "Engage and pursue enemies in sight.", true, func(): ctl.set_stance(SimUnit.STANCE_AGGRESSIVE)])
+			cmds.append(["Defensive X", "", "Engage in range, return to post.", true, func(): ctl.set_stance(SimUnit.STANCE_DEFENSIVE)])
+			cmds.append(["Hold fire B", "", "Never open fire.", true, func(): ctl.set_stance(SimUnit.STANCE_HOLD_FIRE)])
+		if survey:
+			cmds.append(["Survey V", "", "Survey a 40×40 area for mineral signatures.", true, func(): ctl.set_mode("survey")])
+			var on := false
+			for u in units:
+				on = on or u.auto_survey
+			cmds.append(["Auto-survey " + ("ON" if on else "OFF"), "", "Systematically survey the least-known regions.", true,
+				func(): match_.issue({"type": "auto_survey", "units": ctl.selected_ids_of(ctl.selected_units()), "on": not on})])
+		if cons:
+			cmds.append(["Repair R", "", "Repair a damaged structure.", true, func(): ctl.set_mode("repair")])
+			for t in Defs.BUILD_MENU:
+				var d: Dictionary = Defs.BUILDINGS[t]
+				var ok := a.has_tech(d.tech)
+				var tip := "%s\n%s\nCost: %s   Build time %ds\nPower %+d MW   Crew %d\nPlacement: %s" % [d.name, d.role, UiTheme.fmt_cost(d.cost),
+					int(d.time), int(d.power), int(d.staff), ["Heartland only", "Heartland or Defence Node zone", "Anywhere explored"][int(d.zone)]]
+				if not ok:
+					tip += "\nRequires %s" % Defs.TECHS[d.tech].name
+				var tt: String = t
+				cmds.append(["", t, tip, ok, func(): ctl.begin_build(tt)])
+	elif ents.size() == 1 and ents[0] is SimBuilding and ents[0].army == pl and ents[0].built:
+		var b: SimBuilding = ents[0]
+		for t in b.def.get("produces", []):
+			var d: Dictionary = Defs.UNITS[t]
+			var why := Production.can_produce(w, b, t)
+			var n := b.queue.count(t)
+			var tip := "%s\n%s\nCost: %s   Build time %ds" % [d.name, d.role, UiTheme.fmt_cost(d.cost), int(d.time)]
+			if why != "":
+				tip += "\n" + why
+			tip += "\nLeft click: queue   Right click: remove"
+			var tt: String = t
+			var bid := b.id
+			cmds.append([("%d" % n) if n > 0 else "", t, tip, why == "", func(): match_.issue({"type": "produce", "building": bid, "unit": tt}),
+				func(): _cancel_one(bid, tt)])
+		if b.def.has("produces"):
+			var bid := b.id
+			var rep := b.repeat
+			cmds.append(["Repeat " + ("ON" if rep else "OFF"), "", "Re-queue each finished unit (continuous production).", true,
+				func(): match_.issue({"type": "repeat", "building": bid, "on": not rep})])
+		if b.type == "research":
+			cmds.append(["Engineering T", "", "Open the engineering programme.", true, toggle_research])
+	var sig := ""
+	for c in cmds:
+		sig += "%s|%s|%s|%s;" % [c[0], c[1], c[3], c[2].length()]
+	if sig == _cmd_sig:
+		return
+	_cmd_sig = sig
+	for c in _cmd_grid.get_children():
+		c.queue_free()
+	for c in cmds:
+		var bt := Button.new()
+		bt.custom_minimum_size = Vector2(78, 60)
+		bt.focus_mode = Control.FOCUS_NONE
+		bt.tooltip_text = c[2]
+		bt.disabled = not c[3]
+		bt.clip_text = true
+		if c[1] != "":
+			bt.icon = icon(c[1])
+			bt.expand_icon = true
+			bt.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			bt.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
+			bt.text = c[0]
+			bt.add_theme_font_size_override("font_size", 16)
+			bt.add_theme_color_override("font_color", UiTheme.AMBER)
+		else:
+			bt.text = c[0]
+			bt.add_theme_font_size_override("font_size", 12)
+			bt.autowrap_mode = TextServer.AUTOWRAP_WORD
+		bt.pressed.connect(c[4])
+		if c.size() > 5:
+			var right: Callable = c[5]
+			bt.gui_input.connect(func(ev):
+				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+					right.call())
+		_cmd_grid.add_child(bt)
+
+
+func _cancel_one(bid: int, t: String) -> void:
+	var b := match_.world.get_entity(bid) as SimBuilding
+	if b == null:
+		return
+	for i in range(b.queue.size() - 1, -1, -1):
+		if b.queue[i] == t:
+			match_.issue({"type": "cancel_produce", "building": bid, "index": i})
+			return
+
+
+# --- engineering ----------------------------------------------------------------------------------
+
+func toggle_research() -> void:
+	_eng_panel.visible = not _eng_panel.visible
+	_eng_sig = ""
+	if _eng_panel.visible:
+		_refresh_engineering()
+
+
+func _refresh_engineering() -> void:
+	var a: Army = match_.world.armies[match_.player]
+	var rate := Research.rate(match_.world, a)
+	var rows: Array = []
+	for t in Defs.TECH_ORDER:
+		var d: Dictionary = Defs.TECHS[t]
+		var status := ""
+		var enabled := false
+		if a.has_tech(t):
+			status = "COMPLETE"
+		elif a.research_queue.has(t):
+			var i := a.research_queue.find(t)
+			status = "IN PROGRESS %d%%" % int(a.research_progress / d.time * 100.0) if i == 0 else "QUEUED #%d" % (i + 1)
+			enabled = true
+		elif Research.available(a, t):
+			status = "AVAILABLE"
+			enabled = true
+		else:
+			var req: Array = []
+			for r in d.requires:
+				if not a.has_tech(r):
+					req.append(Defs.TECHS[r].name)
+			status = "Requires " + ", ".join(req)
+		rows.append([t, d, status, enabled])
+	var sig := "%d|" % int(rate * 10)
+	for r in rows:
+		sig += r[2] + ";"
+	sig += a.research_stalled
+	if sig == _eng_sig:
+		return
+	_eng_sig = sig
+	for c in _eng_list.get_children():
+		c.queue_free()
+	var head := "Research capacity: %.1f (institutes × staff × power)" % rate
+	if rate <= 0.0:
+		head = "No working Research Institute: build one in the heartland."
+	_eng_list.add_child(UiTheme.label(head, 13, UiTheme.AMBER if rate > 0 else UiTheme.BAD))
+	if a.research_stalled != "":
+		_eng_list.add_child(UiTheme.label("Stalled: " + a.research_stalled, 13, UiTheme.BAD))
+	for r in rows:
+		var t: String = r[0]
+		var d: Dictionary = r[1]
+		var bt := Button.new()
+		bt.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		bt.focus_mode = Control.FOCUS_NONE
+		bt.custom_minimum_size = Vector2(0, 40)
+		var queued: bool = a.research_queue.has(t)
+		bt.text = "%s   [%s]\n    %s · %ds — %s" % [d.name, r[2], UiTheme.fmt_cost(d.cost), int(d.time), d.unlocks]
+		bt.add_theme_font_size_override("font_size", 12)
+		bt.disabled = not r[3]
+		if a.has_tech(t):
+			bt.add_theme_color_override("font_disabled_color", UiTheme.GOOD)
+		bt.tooltip_text = "Click to %s." % ("cancel (materials spent are lost)" if queued else "queue this programme")
+		bt.pressed.connect(func():
+			if queued:
+				match_.issue({"type": "cancel_research", "tech": t})
+			else:
+				match_.issue({"type": "research", "tech": t})
+			_eng_sig = "")
+		_eng_list.add_child(bt)
+
+
+# --- overlays ----------------------------------------------------------------------------------------
+
+func set_overlay(mode: String) -> void:
+	overlay_mode = mode
+	for k in _overlay_btns:
+		_overlay_btns[k].button_pressed = k == mode
+	overlay.show_personnel = mode == "personnel"
+	if mode == "" or mode == "personnel":
+		match_.view.terrain.set_overlay(null, 0.0)
+	_overlay_t = 0.0
+
+
+func _update_overlay() -> void:
+	var img: Image
+	match overlay_mode:
+		"geology":
+			img = Overlays.geology(match_.world, match_.player)
+		"power":
+			img = Overlays.power(match_.world, match_.player)
+		_:
+			return
+	match_.view.terrain.set_overlay(img, 0.75)
+
+
+# --- menus ----------------------------------------------------------------------------------------------
+
+func toggle_menu() -> void:
+	_menu.visible = not _menu.visible
+	if _menu.visible and not match_.paused:
+		match_.toggle_pause()
+		_menu.set_meta("unpause", true)
+	elif not _menu.visible and _menu.get_meta("unpause", false):
+		_menu.set_meta("unpause", false)
+		if match_.paused:
+			match_.toggle_pause()
+
+
+func game_over(won: bool) -> void:
+	var a: Army = match_.world.armies[match_.player]
+	var title: Label = _end.find_child("Title", true, false)
+	title.text = "VICTORY" if won else "DEFEAT"
+	title.add_theme_color_override("font_color", UiTheme.GOOD if won else UiTheme.BAD)
+	var info: RichTextLabel = _end.find_child("Info", true, false)
+	var st: Dictionary = a.stats
+	info.text = ("[center]%s\n\nTime %s\nOre mined %d · Rare earths mined %d\nUnits built %d · lost %d · kills %d\nStructures lost %d · Personnel lost %d\nDeposits discovered %d[/center]" %
+		["The enemy's Industrial Command has fallen." if won else "Industrial Command has been destroyed.",
+		_clock(), int(st.ore_mined), int(st.rare_mined), st.units_built, st.units_lost, st.kills, st.buildings_lost, st.personnel_lost, st.deposits_found])
+	_end.visible = true
