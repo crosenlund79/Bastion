@@ -108,6 +108,7 @@ func _load_override(logical_name: String) -> Texture2D:
 		if err != OK or img.is_empty():
 			push_warning("AssetResolver: invalid override '%s'; using the template." % path)
 			continue
+		print_verbose("AssetResolver: override '%s'" % path)
 		return ImageTexture.create_from_image(img)
 	return null
 
@@ -123,6 +124,7 @@ func get_audio(logical_name: String) -> AudioStream:
 		s = stream_from_bytes(FileAccess.get_file_as_bytes(path), ext)
 		if s != null:
 			_overridden["audio:" + logical_name] = true
+			print_verbose("AssetResolver: audio override '%s'" % path)
 			break
 		push_warning("AssetResolver: invalid audio override '%s'; using the template." % path)
 	if s == null:

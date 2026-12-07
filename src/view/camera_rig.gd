@@ -2,7 +2,7 @@ class_name CameraRig
 extends Node3D
 ## RTS camera: orbits a ground target. Zoom runs from close inspection of a
 ## single vehicle to a strategic view of the whole battlefield, tilting
-## towards top-down as it rises. Pans with keys / screen edges / middle drag,
+## towards top-down as it rises. Pans with arrow keys / screen edges / middle drag,
 ## rotates with Q / E or Alt + middle drag. Picks ground points by ray march.
 
 const MIN_DIST := 7.0
@@ -64,13 +64,14 @@ func _process(delta: float) -> void:
 	var speed := (14.0 + dist * 0.9) * dt
 	var mv := Vector2.ZERO
 	if not _text_focus():
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		# Arrow keys only: letter keys are unit commands (A attack-move, S stop).
+		if Input.is_key_pressed(KEY_UP):
 			mv.y -= 1
-		if Input.is_key_pressed(KEY_S) and not Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_DOWN):
+		if Input.is_key_pressed(KEY_DOWN):
 			mv.y += 1
-		if Input.is_key_pressed(KEY_A) and not Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_LEFT):
+		if Input.is_key_pressed(KEY_LEFT):
 			mv.x -= 1
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		if Input.is_key_pressed(KEY_RIGHT):
 			mv.x += 1
 		if Input.is_key_pressed(KEY_Q):
 			yaw -= 1.6 * dt

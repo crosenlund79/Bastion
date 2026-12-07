@@ -42,7 +42,7 @@ static func update(world: SimWorld, u: SimUnit, dt: float) -> void:
 				_survey(world, u, o, dt)
 			_:
 				finish(u)
-	if not u.is_air():
+	if not u.is_air() and (world.tick_n + u.id) % 2 == 0:
 		_separate(world, u)
 
 
@@ -118,7 +118,14 @@ static func _engage(world: SimWorld, u: SimUnit, dt: float, acquire_r: float, le
 		t = null
 	if t == null:
 		u.target_id = -1
-		if (world.tick_n + u.id) % 4 != 0:
+		# A weapon already tracking something in range is the cheapest pick.
+		for w in u.weapons:
+			var wt := world.get_entity(w.tgt) if w.tgt >= 0 else null
+			if wt != null and wt.army != u.army and Combat.can_attack(u, wt) and world.visible_to(u.army, wt):
+				t = wt
+				break
+	if t == null:
+		if (world.tick_n + u.id) % 6 != 0:
 			return false
 		t = Combat.acquire(world, u, u.pos, acquire_r)
 		if t == null or t.pos.distance_to(leash) > leash_r + u.max_range():
@@ -425,7 +432,7 @@ static func _separate(world: SimWorld, u: SimUnit) -> void:
 		return
 	if u.is_harvester() and u.h_state == SimUnit.H_UNLOAD:
 		return
-	push = push.limit_length(0.18)
+	push = (push * 2.0).limit_length(0.36) # runs every other tick
 	_try_move(world, u, u.pos + push)
 
 

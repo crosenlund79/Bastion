@@ -1,0 +1,134 @@
+name: Build
+
+# Runs the automated tests, then exports the portable Windows x64 and Linux
+# x86_64 builds of Bastion from one source commit and uploads each as its own
+# downloadable artifact (extract and run; no Godot install needed). Pushes to
+# the working branches build both. Run it by hand from the Actions tab.
+on:
+  push:
+    branches:
+      - "claude/**"
+      - "main"
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_RELEASE: "4.7.2-stable"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_RELEASE }}-linux-editor
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_RELEASE}_linux.x86_64 ~/godot/godot
+          chmod +x ~/godot/godot
+
+      - name: Import the project
+        run: ~/godot/godot --headless --path . --import || true
+
+      - name: Unit tests
+        run: |
+          set -euo pipefail
+          ~/godot/godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gexit < /dev/null
+
+      - name: Integration tests
+        run: |
+          set -euo pipefail
+          ~/godot/godot --headless --path . -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests/integration -gexit < /dev/null
+
+  export:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            preset: "Windows"
+            exe: "Bastion.exe"
+            template: "windows_release_x86_64.exe"
+          - platform: linux
+            preset: "Linux"
+            exe: "Bastion.x86_64"
+            template: "linux_release.x86_64"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Version
+        id: v
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          short=$(echo "${GITHUB_SHA}" | cut -c1-7)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "artifact=Bastion_${{ matrix.platform }}_x64_v${version}_${short}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-${{ env.GODOT_RELEASE }}-${{ matrix.platform }}
+
+      - name: Download Godot and the export template
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}"
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "${base}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_RELEASE}_linux.x86_64 ~/godot/godot
+          chmod +x ~/godot/godot
+          curl -fsSL -o /tmp/templates.tpz "${base}/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          dest=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$dest"
+          unzip -q -o -j /tmp/templates.tpz "templates/version.txt" "templates/${{ matrix.template }}" -d "$dest"
+          ls -la "$dest"
+
+      - name: Import the project
+        run: ~/godot/godot --headless --path . --import || true
+
+      - name: Export ${{ matrix.preset }}
+        run: |
+          set -euo pipefail
+          out="build/${{ matrix.platform }}"
+          mkdir -p "$out"
+          ~/godot/godot --headless --path . --export-release "${{ matrix.preset }}" "$out/${{ matrix.exe }}"
+          test -s "$out/${{ matrix.exe }}"
+          mkdir -p "$out/custom/graphics" "$out/custom/audio"
+          sed -e "s/{EXE}/${{ matrix.exe }}/g" -e "s/{VERSION}/${{ steps.v.outputs.version }}/g" \
+              -e "s/{COMMIT}/${GITHUB_SHA}/g" tools/dist/README.txt > "$out/README.txt"
+          ls -la "$out"
+
+      - name: Upload ${{ steps.v.outputs.artifact }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.v.outputs.artifact }}
+          path: build/${{ matrix.platform }}/
+          retention-days: 30

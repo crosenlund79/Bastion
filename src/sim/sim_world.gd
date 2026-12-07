@@ -172,6 +172,9 @@ func emit(type: String, data: Dictionary) -> void:
 	events.append(data)
 
 
+var _attack_warned := {}  ## army -> [time, pos] of the last "under attack" alert
+
+
 func notify(army_i: int, text: String, p: Vector2 = Vector2.INF, kind: String = "info") -> void:
 	emit("notify", {"army": army_i, "text": text, "pos": p, "kind": kind})
 
@@ -255,7 +258,11 @@ func damage(target: SimEntity, amount: float, source: SimEntity) -> void:
 		if target.army == 0 or target.army == 1:
 			if time - float(target.get_meta("warned", -100.0)) > 20.0:
 				target.set_meta("warned", time)
-				notify(target.army, "%s under attack" % target.def.name, target.pos, "attack")
+				# One alert per area: a wall line under fire is one event.
+				var last: Array = _attack_warned.get(target.army, [-100.0, Vector2.INF])
+				if time - float(last[0]) > 15.0 or target.pos.distance_to(last[1]) > 20.0:
+					_attack_warned[target.army] = [time, target.pos]
+					notify(target.army, "%s under attack" % target.def.name, target.pos, "attack")
 	if target.hp <= 0.0:
 		kill(target, source)
 
@@ -280,7 +287,7 @@ func kill(e: SimEntity, source: SimEntity) -> void:
 				occupancy[y * map.w + x] = 0
 		nav.set_blocked(Rect2i(b.tile, b.size), false)
 		_bhash_dirty = true
-		emit("destroyed", {"id": b.id, "building": true, "type": b.type, "army": b.army,
+		emit("destroyed", {"id": b.id, "building": true, "etype": b.type, "army": b.army,
 			"pos": b.pos, "size": b.size, "built": b.built})
 		if b.built:
 			notify(b.army, "%s destroyed" % b.def.name, b.pos, "loss")
@@ -290,7 +297,7 @@ func kill(e: SimEntity, source: SimEntity) -> void:
 		PowerGrid.update(self, a)
 	else:
 		a.stats.units_lost += 1
-		emit("destroyed", {"id": e.id, "building": false, "type": e.type, "army": e.army,
+		emit("destroyed", {"id": e.id, "building": false, "etype": e.type, "army": e.army,
 			"pos": e.pos, "air": e.is_air()})
 
 

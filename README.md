@@ -1,37 +1,88 @@
-# Godot / Claude Starter Pack — v1.2
+# BASTION — Vertical Slice 001
 
-Reusable **development instructions and design conventions** for future Godot 4 projects; this is **not a game, a functioning asset loader, or an implemented test framework**. We improve this pack with the user, ChatGPT and Claude before promoting a reviewed version to `main`.
+A singleplayer, defence-focused **voxel real-time strategy** game set on near-future Earth.
+Build a centralised industrial base on a desert plateau, run power lines out to remote
+defences, survey for rare earths, and hold a perimeter against an AI that plays by your rules.
 
-## Contents
+![Intermediate zoom](docs/screenshots/intermediate.png)
 
-| File | Responsibility |
+| Close | Strategic |
 | --- | --- |
-| `CLAUDE.md` | Claude's entry point, preflight and work modes |
-| `docs/GODOT_CLAUDE_GUIDELINES.md` | Single authority for engineering, source control, scope and delivery rules |
-| `docs/DESIGN_WORKFLOW.md` | User / ChatGPT / Claude decision and handoff process |
-| `docs/PROJECT_BRIEF.md` | Single record for each game's design and approved current objective |
-| `docs/BACKLOG.md` | Deferred observations, never implicit authorization |
-| `assets/README.md` | Runtime art/audio override contract (`template_` fallbacks) |
-| `custom/` | User-owned override folder (`graphics/`, `audio/`); `.gdignore` keeps Godot from importing/packing it |
-| `tests/README.md` | Module, integration, manual and environment test expectations |
-| `.gitignore` | Editor-generated, local and binary artifacts ignored by default |
+| ![Close zoom](docs/screenshots/close.png) | ![Strategic zoom](docs/screenshots/strategic.png) |
 
-## Pilot this master pack
+More screenshots, including the geology, power and personnel overlays, are in
+[docs/screenshots/](docs/screenshots/).
 
-1. Review the rules and check for gaps or needless complexity with Claude Code in **review-only mode**.
-2. Approve changes explicitly. Keep review edits on a working branch, then inspect and merge to `main` only after approval.
-3. When stable, optionally mark `_StarterGodotPack` as a **GitHub template repository**.
-4. For a new project, choose **Use this template**, then complete `docs/PROJECT_BRIEF.md` and hold a design review **before any game code**.
+## Play
 
-### Starter review prompt
+- **From source:** open the folder in **Godot 4.7** (developed with 4.7.2-stable) and press F5,
+  or run `godot --path .`.
+- **Exported build:**
+  1. Download the `Bastion_windows_…` or `Bastion_linux_…` artifact from the repository's
+     **Actions → Build** run for a branch.
+  2. Extract it and run `Bastion.exe` or `Bastion.x86_64`. No Godot installation is needed.
+- **Options:** `--seed=N`, `--quick` (skip the menu), `--reveal` (no fog), `--ai-vs-ai`
+  (observe).
 
-> This is the `_StarterGodotPack` reusable template, not a game. Read `CLAUDE.md` and all referenced guidance. Review for contradictory rules, real Godot 4 pitfalls, unnecessary complexity and scope creep. Propose minimal improvements with trade-offs. Do not edit files, create branches, generate game code or export a build without my explicit approval.
+Controls are in [docs/CONTROLS.md](docs/CONTROLS.md). In short:
 
-## Reuse in a game repository
+- **Select:** left click or drag.
+- **Order:** right click.
+- **Command modes:** A (attack-move), P (patrol), G (guard).
+- **Camera:** wheel zooms all the way out to the strategic view; arrows or screen edges pan.
+- **Pause:** Space (tactical pause; orders still work).
+- **Speed:** + and -.
+- **Overlays:** F2 geology, F3 power, F4 personnel.
+- **Engineering:** T.
 
-- **Replace this README with the game's README.** Preserve `CLAUDE.md`, the rules and relevant conventions; fill out `docs/PROJECT_BRIEF.md` only with user-confirmed decisions.
-- `src/<module>/`, automated tests and the minimal asset resolver are introduced when an approved game objective needs them—not prebuilt speculatively in this template.
-- The runtime override behavior (Windows/Linux, effective after restarting the game) is required in games that use replaceable assets. This documentation **does not itself implement that loader**; the first relevant implementation must test it.
-- Template updates do **not** automatically flow into existing games. Review changes case by case.
+## Documentation
 
-**Operating principle:** Build what's needed. Test it. Preserve what works. Report what was discovered. Then stop.
+| Document | Content |
+| --- | --- |
+| [docs/DESIGN.md](docs/DESIGN.md) | What the slice implements: battlefield, economy, power, defence, engineering, units, personnel, AI, UX |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Future directions (documented only, not implemented) |
+| [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | Architecture, decisions, deviations, limitations, test results |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Benchmark method and results (large unit counts, more armies) |
+| [docs/CONTROLS.md](docs/CONTROLS.md) | Full controls |
+| [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) | Confirmed decisions and the approved objective |
+| [docs/BACKLOG.md](docs/BACKLOG.md) | Deferred observations (not tasks) |
+| [tests/README.md](tests/README.md), [tests/MANUAL_CHECKS.md](tests/MANUAL_CHECKS.md) | Test commands and the manual checklist |
+| [assets/README.md](assets/README.md) | Replaceable graphics/audio (`custom/` overrides) |
+
+## Development
+
+These project rules still apply: `CLAUDE.md` and
+[docs/GODOT_CLAUDE_GUIDELINES.md](docs/GODOT_CLAUDE_GUIDELINES.md) (approval, scope, branches,
+tests).
+
+```bash
+godot --headless --path . -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gexit
+```
+
+```bash
+godot --headless --path . -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests/integration -gexit
+```
+
+```bash
+godot --headless --path . -s tools/benchmark.gd
+```
+
+Development tools in `tools/`:
+
+- `game_shot.gd`: screenshots of the real game scene.
+- `ai_match.gd`: headless AI-vs-AI matches.
+- `model_sheet.gd`: a voxel model sheet.
+- `render_icons.gd`: regenerates the template icons.
+- `gen_audio.py`: regenerates the procedural template sounds.
+
+`export_presets.cfg` holds the **Windows** and **Linux** presets.
+`.github/workflows/build.yml` runs the tests and exports both on pushes to `claude/**` and
+`main`.
+
+## Replace art and sound
+
+Put PNG or OGG/WAV files in `custom/graphics/…` or `custom/audio/…`. In the project they go in
+`custom/`; for an exported build, put them in a `custom/` folder next to the executable. Mirror
+the paths under `assets/` and drop the `template_` prefix, then restart the game. For example,
+`custom/graphics/icons/heavy_tank.png` or `custom/audio/sfx/cannon.ogg`. See
+[assets/README.md](assets/README.md).

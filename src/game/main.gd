@@ -90,7 +90,7 @@ func _show_menu() -> void:
 	b.add_theme_font_size_override("font_size", 20)
 	b.pressed.connect(_start)
 	v.add_child(b)
-	var keys := UiTheme.label("Controls: WASD / edges pan · wheel zoom · Q/E rotate · drag select · right click order · Space pause · +/- speed · F1-F4 overlays · T engineering", 12, UiTheme.DIM)
+	var keys := UiTheme.label("Controls: arrows / edges / middle drag pan · wheel zoom · Q/E rotate · drag select · right click order · Space pause · +/- speed · F1-F4 overlays · T engineering", 12, UiTheme.DIM)
 	keys.autowrap_mode = TextServer.AUTOWRAP_WORD
 	v.add_child(keys)
 	var q := Button.new()

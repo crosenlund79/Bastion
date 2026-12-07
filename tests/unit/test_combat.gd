@@ -58,3 +58,29 @@ func test_staffed_powered_defence_fires() -> void:
 	t.stance = SimUnit.STANCE_HOLD_FIRE
 	SimFixture.run(w, 10.0)
 	assert_lt(t.hp, t.max_hp)
+
+
+func test_attack_alerts_are_grouped_by_area() -> void:
+	# A wall line under fire raises one "under attack" alert, not one per wall.
+	var c := SimFixture.base(w, 0) + Vector2(8, 8)
+	var walls := []
+	for i in 6:
+		var t := SimFixture.spot(w, 0, "wall", c + Vector2(i, 0))
+		walls.append(SimFixture.build(w, 0, "wall", t))
+	var tank := w.spawn_unit(1, "light_tank", c + Vector2(0, 6))
+	w.drain_events()
+	for b in walls:
+		w.damage(b, 10.0, tank)
+	assert_eq(_attack_alerts(), 1, "one alert for the wall line")
+	# Elsewhere on the map, a new alert.
+	var far := SimFixture.build(w, 0, "wall", SimFixture.spot(w, 0, "wall", c + Vector2(-25, -20)))
+	w.damage(far, 10.0, tank)
+	assert_eq(_attack_alerts(), 1, "new area: new alert")
+
+
+func _attack_alerts() -> int:
+	var n := 0
+	for e in w.drain_events():
+		if e.type == "notify" and e.army == 0 and e.kind == "attack":
+			n += 1
+	return n

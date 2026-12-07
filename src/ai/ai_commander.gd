@@ -35,6 +35,7 @@ var wave := 0
 var attack_group: Array = []
 var attack_state := "idle"     ## idle | gathering | attacking
 var gather_t := 0.0
+var _skip_site := {}          ## unreachable construction site id -> retry time
 var outpost := {}             ## {deposit, pylons: [Vector2i], node: id, stage}
 var saving := false           ## hold back military spending for the outpost
 var log: Array = []           ## decisions (debugging / tests)
@@ -126,8 +127,14 @@ func _constructors() -> void:
 			for u in world.army_units(army_i, "constructor"):
 				if u.current_order().get("site", -1) == b.id:
 					busy = true
-			if not busy:
-				var u: SimUnit = idle.pop_back()
+			if not busy and world.time >= float(_skip_site.get(b.id, -1.0)):
+				var u: SimUnit = idle.back()
+				# A site no constructor can reach is left alone for a while
+				# (otherwise it would be retried, and given up, every second).
+				if b.dist_to(u.pos) > UnitControl.BUILD_REACH and UnitControl.approach_point(world, u, b) == Vector2.INF:
+					_skip_site[b.id] = world.time + 120.0
+					continue
+				idle.pop_back()
 				u.orders.clear()
 				u.orders.append({"t": "build", "site": b.id})
 	if idle.is_empty() or sites >= 2:

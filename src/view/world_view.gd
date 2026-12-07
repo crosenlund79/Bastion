@@ -221,7 +221,7 @@ func _on_destroyed(ev: Dictionary) -> void:
 		var g := ground_h(Vector2(p.x, p.z))
 		effects.wreck_burn(Vector3(p.x, g + 0.3, p.z), 1.2)
 		return
-	var size_u: float = Defs.unit(ev.type).radius
+	var size_u: float = Defs.unit(ev.etype).radius
 	effects.wreck_burn(p + Vector3(0, 0.6, 0), 1.0 + size_u)
 	v.set_param("damage", 1.0)
 	v.set_param("highlight", 0.0)
@@ -233,6 +233,11 @@ func _on_destroyed(ev: Dictionary) -> void:
 
 func sync(alpha: float, dt: float, cam_zoom: float) -> void:
 	zoom_t = cam_zoom
+	# Haze follows the camera distance so the strategic view stays readable.
+	var cd := lerpf(CameraRig.MIN_DIST, CameraRig.MAX_DIST, cam_zoom)
+	var env := _env.environment
+	env.fog_depth_begin = 60.0 + cd * 1.2
+	env.fog_depth_end = 520.0 + cd * 2.0
 	effects.quality = clampf(1.2 - cam_zoom, 0.25, 1.0)
 	var army: Army = world.armies[player]
 	terrain.update_fog(army.fog, reveal_all)

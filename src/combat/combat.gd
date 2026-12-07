@@ -95,7 +95,8 @@ static func acquire(world: SimWorld, e: SimEntity, around: Vector2, r: float) ->
 static func _acquire_for_weapon(world: SimWorld, e: SimEntity, w: Dictionary) -> SimEntity:
 	var best: SimEntity = null
 	var bs := 1e9
-	var r: float = weapon_range(world, e, w) + HIGH_GROUND_RANGE
+	var base_r: float = weapon_range(world, e, w)
+	var r: float = base_r + HIGH_GROUND_RANGE
 	var min_r: float = w.def.get("min_range", 0.0)
 	var flags := int(w.def.targets)
 	if flags & (Defs.TG_GROUND | Defs.TG_AIR):
@@ -103,7 +104,10 @@ static func _acquire_for_weapon(world: SimWorld, e: SimEntity, w: Dictionary) ->
 			if o.army == e.army or (flags & target_class(o)) == 0:
 				continue
 			var d: float = o.pos.distance_to(e.pos)
-			if d > weapon_range(world, e, w, o) + o.radius * 0.5 or d < min_r:
+			if d < min_r:
+				continue
+			# The full range check (high-ground bonus) only matters beyond base range.
+			if d > base_r + o.radius * 0.5 and d > weapon_range(world, e, w, o) + o.radius * 0.5:
 				continue
 			if not world.visible_to(e.army, o):
 				continue

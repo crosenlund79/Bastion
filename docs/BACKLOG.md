@@ -4,3 +4,10 @@ Record only observations found during approved work. An item here is **not** per
 
 | Date | Observation | Context |
 | --- | --- | --- |
+| 2026-12-07 | Simulation cost limits unit counts: about 800 units in one battle cost ~30+ ms per 10 Hz tick in GDScript (unit control, target acquisition and fog stamping dominate; see `docs/PERFORMANCE.md`). Larger battles or 4+ armies would need a decision on a faster approach (e.g. a GDExtension/C# core, coarser fog updates, or spatial-hash acquisition). | Vertical Slice 001 benchmark |
+| 2026-12-07 | The map generator and AI support exactly two armies; eight-army play (a roadmap item) needs multi-start maps, alliances/victory rules and AI target selection between several enemies. | Vertical Slice 001 benchmark / roadmap |
+| 2026-12-07 | AI first-attack timing depends on its economy: in the unit-test world (seed 3, passive opponent) the first wave formed at ~20 minutes; in AI-vs-AI matches waves start soon after the 9-minute grace period. Difficulty settings and tuning were not part of the slice. | `tests/unit/test_ai.gd` |
+| 2026-12-07 | Audio covers weapons, explosions, UI and wind ambience. Engine/movement sounds, unit voice acknowledgements and music are not included (paid generation services were not used). | Vertical Slice 001 audio |
+| 2026-12-07 | Rendering was verified only with a software Vulkan rasteriser (Mesa lavapipe) in a headless container; frame rate and visual quality on real GPUs (Windows/Linux) are not yet measured. | Vertical Slice 001 screenshots |
+| 2026-12-07 | No save/load, options menu (key rebinding, graphics quality, volume) or difficulty selection. | Vertical Slice 001 UX |
+| 2026-12-07 | `.github/workflows/build.yml` builds on every push to `claude/**` and `main`; the user may want it narrowed (e.g. manual runs only) once development pace increases. | Vertical Slice 001 build |

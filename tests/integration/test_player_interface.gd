@@ -1,0 +1,121 @@
+extends GutTest
+## The real match scene driven through the player's interface (controller
+## and HUD), headless: selection, construction, orders, pause with orders,
+## speed, control groups, production and overlays.
+
+var m: Match
+
+
+func before_each() -> void:
+	m = Match.new()
+	add_child_autofree(m)
+	m.start(1, {})
+	await wait_process_frames(2)
+
+
+func _click(p: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = button
+		ev.pressed = pressed
+		ev.position = p
+		ev.shift_pressed = shift
+		m.controller._unhandled_input(ev)
+
+
+func _key(k: Key, ctrl := false) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = k
+	ev.pressed = true
+	ev.ctrl_pressed = ctrl
+	m.controller._unhandled_input(ev)
+
+
+func _screen(e: SimEntity) -> Vector2:
+	var v: EntityView = m.view.views[e.id]
+	return m.cam.camera.unproject_position(v.position + Vector3(0, v.model_h * 0.4, 0))
+
+
+func test_click_selects_and_card_offers_construction() -> void:
+	var c: SimUnit = m.world.army_units(0, "constructor")[0]
+	m.cam.snap(c.pos, 30.0)
+	await wait_process_frames(2)
+	_click(_screen(c))
+	assert_eq(m.controller.selection, [c.id])
+	m.hud._refresh_commands()
+	assert_gt(m.hud._cmd_grid.get_child_count(), Defs.BUILD_MENU.size(), "orders + build menu")
+
+
+func test_place_power_plant_through_controller() -> void:
+	var cons: Array = m.world.army_units(0, "constructor")
+	m.controller.set_selection(cons.map(func(u): return u.id))
+	m.controller.begin_build("power_plant")
+	assert_eq(m.controller.mode, "build")
+	var t := SimFixture.spot(m.world, 0, "power_plant", SimFixture.toward_centre(m.world, 0, 10))
+	m.controller._ghost_tile = t
+	m.controller._place(false, false)
+	var site := m.world.building_at(t.x, t.y)
+	assert_not_null(site)
+	assert_eq(site.type, "power_plant")
+	assert_eq(m.controller.mode, "", "placement ends without Shift")
+	assert_eq(cons[0].current_order().t, "build")
+
+
+func test_right_click_moves_selection() -> void:
+	var c: SimUnit = m.world.army_units(0, "constructor")[0]
+	m.cam.snap(c.pos, 40.0)
+	await wait_process_frames(2)
+	m.controller.set_selection([c.id])
+	var vp := m.get_viewport().get_visible_rect().size
+	_click(vp * Vector2(0.5, 0.35), MOUSE_BUTTON_RIGHT)
+	assert_eq(c.current_order().get("t", ""), "move")
+
+
+func test_pause_still_accepts_orders() -> void:
+	m.toggle_pause()
+	var t0 := m.world.time
+	await wait_process_frames(10)
+	assert_eq(m.world.time, t0, "time frozen")
+	var c: SimUnit = m.world.army_units(0, "constructor")[0]
+	m.controller.set_selection([c.id])
+	_key(KEY_H)
+	assert_true(c.hold, "order given while paused")
+	m.toggle_pause()
+	m.set_speed(4)
+	await wait_seconds(0.5)
+	assert_gt(m.world.time, t0)
+
+
+func test_control_groups() -> void:
+	var cons: Array = m.world.army_units(0, "constructor")
+	m.controller.set_selection([cons[0].id])
+	_key(KEY_1, true)
+	m.controller.set_selection([])
+	_key(KEY_1)
+	assert_eq(m.controller.selection, [cons[0].id])
+
+
+func test_factory_production_from_card_and_engineering_panel() -> void:
+	var w := m.world
+	w.armies[0].res.ore = 20000.0
+	var f := SimFixture.build_near(w, 0, "factory", SimFixture.toward_centre(w, 0, 14))
+	m.controller.set_selection([f.id])
+	m.hud._refresh_commands()
+	var first: Button = m.hud._cmd_grid.get_child(0)
+	assert_false(first.disabled)
+	first.pressed.emit()
+	assert_eq(f.queue.size(), 1)
+	m.hud.toggle_research()
+	m.hud._refresh_engineering()
+	assert_gt(m.hud._eng_list.get_child_count(), Defs.TECHS.size())
+
+
+func test_overlays_build_images() -> void:
+	m.hud.set_overlay("geology")
+	m.hud._update_overlay()
+	assert_not_null(m.view.terrain.overlay_image)
+	m.hud.set_overlay("power")
+	m.hud._update_overlay()
+	assert_eq(m.view.terrain.overlay_image.get_width(), m.world.map.w)
+	m.hud.set_overlay("personnel")
+	assert_true(m.hud.overlay.show_personnel)

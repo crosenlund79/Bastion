@@ -30,11 +30,32 @@ func test_respects_grace_period() -> void:
 	assert_eq(w.armies[0].stats.buildings_lost, 0)
 
 
-func test_never_targets_unknown_buildings() -> void:
-	# Every attack order the AI gives refers to something it can know about.
-	for u in w.army_units(1):
-		for o in u.orders:
-			if o.t == "attack":
-				var t := w.get_entity(o.id)
-				if t != null:
-					assert_true(w.visible_to(1, t) or w.armies[1].known_buildings.has(t.id))
+func test_attacks_only_what_it_knows() -> void:
+	# Runs last: continues the match past the grace period until the first
+	# wave attacks. The AI attack-moves towards a structure it has discovered,
+	# else towards the enemy's start location (public map knowledge); direct
+	# attack orders only name entities army 1 can see or has discovered.
+	var amoves := 0
+	var bad := []
+	for step in 400:
+		SimFixture.run(w, 3.0, [ai])
+		for u in w.army_units(1):
+			for o in u.orders:
+				if o.t == "attack":
+					var t := w.get_entity(o.id)
+					if t != null and not (w.visible_to(1, t) or w.armies[1].known_buildings.has(t.id)):
+						bad.append("attack on unknown %d" % t.id)
+				elif o.t == "amove":
+					amoves += 1
+					var p: Vector2 = o.p
+					var ok := p.distance_to(w.map.start_center(0)) < 14.0
+					for id in w.armies[1].known_buildings:
+						if p.distance_to(w.armies[1].known_buildings[id].pos) < 14.0:
+							ok = true
+					if not ok:
+						bad.append("amove to unknown point %s" % p)
+		if ai.wave > 0 and amoves > 0:
+			break
+	assert_gt(ai.wave, 0, "an attack wave launched after the grace period")
+	assert_gt(amoves, 0, "attack-move orders were issued")
+	assert_eq(bad, [], "no order is aimed at unknown enemy positions")
