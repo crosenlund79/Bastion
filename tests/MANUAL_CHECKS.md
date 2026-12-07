@@ -1,4 +1,4 @@
-# Bastion — Manual checks (Vertical Slice 001)
+# Bastion — Manual checks (Overnight Build 001)
 
 Headless tests cannot judge the feel of presentation, controls and audio. Go through this list
 on a real machine (editor F5, or an exported build) after changes to the view, UI, audio or
@@ -6,12 +6,24 @@ controls. Record the date, platform and result in the task report.
 
 ## Start and camera
 
-- [ ] The title menu appears. "Start" begins a match. Seed, Reveal and Observer (AI vs AI) work.
+- [ ] The title menu appears. "New skirmish" begins a match. Seed, Reveal and Observer (AI vs AI)
+      work. "Continue saved game" appears only when a quick save exists.
 - [ ] Panning works with the arrow keys, the screen edges and a middle drag. Q/E and Alt+middle
       drag rotate.
 - [ ] The wheel zooms smoothly from one vehicle to the whole map. At strategic zoom the haze is
       light, icons replace models and the map stays readable.
 - [ ] Home returns to the Industrial Command; C centres on the selection.
+
+## Guidance, help and save/load
+
+- [ ] The objectives panel (top right) shows the current step with a hint; "All" lists every
+      step; "–" collapses it. Completing a step raises "Objective complete" with a sound.
+- [ ] F1 opens the field manual and pauses; F1 or Esc closes it and resumes.
+- [ ] Esc opens the pause menu; Esc again closes it.
+- [ ] F5 saves (a notification confirms). F9, or "Load saved game" in the menu, restores the
+      match paused: units, structures, resources, fog, control groups, camera and objectives
+      are as saved.
+- [ ] Known deposits look like terraced strip mines; their spoil piles shrink as they decline.
 
 ## Selection and orders
 

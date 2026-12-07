@@ -4,9 +4,9 @@ This file **records** decisions and approvals; it never grants them. Only the us
 
 ## Game decisions (user-confirmed only)
 
-Recorded from the user's Vertical Slice 001 request (2026-12-07). The full request lives in
-[DESIGN.md](DESIGN.md) (implemented slice) and [ROADMAP.md](ROADMAP.md) (future directions:
-document only).
+Recorded from the user's Vertical Slice 001 and Overnight Build 001 requests (2026-12-07). The
+requests are described in [DESIGN.md](DESIGN.md) (implemented game) and
+[ROADMAP.md](ROADMAP.md) (future directions: documented only).
 
 - **Game title:** Bastion
 - **Godot version (pin minor, e.g. 4.x):** 4.7 (developed and tested with 4.7.2-stable)
@@ -22,13 +22,13 @@ document only).
 - **Confirmed mechanics and constraints:**
   - **Industry:**
     - Centralised industry: construction vehicles, power plants, refineries, research, ground
-      and air production.
+      and air production; major production restricted to the original territory.
     - Power distribution with physical connections to remote defences.
   - **Defence:** walls, guns, AA, radar, remote defensive nodes and vulnerable power lines.
   - **Economy:**
     - Autonomous harvesters; common minerals plus one advanced mineral.
     - Energy as an infrastructure resource.
-    - Deposits decline but are never exhausted.
+    - Compact, exceptionally rich strip-mining deposits that decline but are never exhausted.
     - Advanced deposits are revealed by survey aircraft, with a geology overlay.
   - **Engineering:** a small tech tree in which knowledge and materials are separate
     prerequisites.
@@ -51,6 +51,7 @@ document only).
     `src/intel` (fog, survey), `src/combat`.
   - **AI:** `src/ai`.
   - **Presentation and UI:** `src/view`, `src/ui`, `src/audio`, `src/assets` (resolver).
+  - **Persistence:** `src/save` (quick save/load).
   - **Scene glue:** `src/game` (match and title menu).
   - **Architecture:** see IMPLEMENTATION_REPORT.md.
 - **Testing framework (GUT or GdUnit4) and commands:** GUT 9.7.1; commands in
@@ -65,34 +66,37 @@ document only).
 
 ## Current approved development objective
 
-**Status:** Vertical Slice 001, approved by the user in conversation on 2026-12-07. Delivered on
-branch `claude/cool-newton-syqcly`. A later task needs fresh approval.
+**Status:** Overnight Build 001, approved by the user in conversation on 2026-12-07 (after
+Vertical Slice 001, which was delivered on the same branch). Delivered on branch
+`claude/cool-newton-syqcly`. A later task needs fresh approval.
 
-- **User approval (reference / summary):** "BASTION — Vertical Slice 001" request: build the
-  playable vertical slice (not merely a proposal), with tests, benchmarks, screenshots, a
-  playable build and documentation, and push to GitHub.
-- **Objective (one by default):** Vertical Slice 001 as described in DESIGN.md.
+- **User approval (reference / summary):** "BASTION — Overnight Build 001" request:
+  - Deliver a substantial, playable, visually impressive first vertical slice.
+  - Work autonomously, without stopping for approval of routine implementation decisions.
+  - Prioritise playable functionality, visual quality and delivery speed; the user does the
+    extensive gameplay testing.
+- **Objective (one by default):** Overnight Build 001, building on Vertical Slice 001.
 - **In scope:**
-  - The battlefield, industry, defence, economy, engineering, units, RTS controls, personnel,
-    AI and UX listed above.
-  - Automated and gameplay tests.
-  - A large-unit-count benchmark.
-  - Screenshots at three zoom levels.
-  - A playable build.
-  - Documentation.
+  - Everything listed under "Game decisions" above, at playable quality.
+  - Additions in this build:
+    - save/load (one quick-save slot);
+    - an in-game objectives guide through the whole loop, a help screen (F1) and tooltips;
+    - compact, rich strip-mine deposits whose decline is visible.
+  - Basic automated tests, integration checks and gameplay smoke tests.
 - **Out of scope:**
-  - Implementing any ROADMAP.md direction.
+  - Implementing any ROADMAP.md direction (documented only).
+  - Multiplayer, naval warfare, controllable infantry, commander units, space-related content.
   - Spending paid external service credits.
-  - Modifying the reference repositories.
-- **Acceptance criteria / done when:**
-  - The loop Survey→…→Manufacture is demonstrable.
-  - A fortified perimeter beats a superior attacker.
-  - Power interruptions and personnel losses/recovery work.
-  - The AI plays by the same rules.
-  - Tests pass.
-  - Performance is measured and reported honestly, with no eight-army claim without evidence.
-  - Screenshots and a build exist.
-  - The work is pushed.
+  - Modifying the reference repositories (read-only).
+- **Delivery / done when:**
+  - A playable Windows build exists (GitHub Actions artifact).
+  - Screenshots at close, intermediate and strategic zoom exist.
+  - Basic performance benchmarks at increasing unit counts exist.
+  - The project brief and roadmap are updated.
+  - An implemented-versus-outstanding checklist exists: [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md).
+  - Known issues and a morning playtest checklist exist:
+    [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.md).
+  - The development branch is committed and pushed.
 - **Relevant module tests:** `tests/unit/*`.
 - **Relevant integration/manual checks:**
   - `tests/integration/*`.

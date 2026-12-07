@@ -21,7 +21,8 @@ godot --headless --path . -s addons/gut/gut_cmdln.gd -gconfig= -gdir=res://tests
 Run one file with `-gconfig= -gdir=res://tests/<unit|integration> -gselect=<file name>`.
 
 - `tests/unit/`: one script per module (map, navigation, deposits, power, personnel, research,
-  production, harvesting, combat, commands, intelligence, AI, definitions, asset resolver).
+  production, harvesting, combat, commands, intelligence, AI, definitions, asset resolver, save/load,
+  objectives).
 - `tests/integration/`: cross-module contracts and gameplay scenarios:
   - the full progression loop (survey → … → manufacture);
   - defensive engagements (a fortified perimeter against a superior attacker, with an
@@ -29,7 +30,8 @@ Run one file with `-gconfig= -gdir=res://tests/<unit|integration> -gselect=<file
   - power interruption;
   - personnel losses and recovery;
   - a 15-minute AI-vs-AI match;
-  - the player interface driving the real game scene headless.
+  - the player interface driving the real game scene headless (including save/load, help and
+    the pause menu).
 - `tests/support/`: shared fixtures (`SimFixture`) and small audio files for resolver tests.
 - `tests/MANUAL_CHECKS.md`: the manual checklist for presentation, controls and audio.
 - Performance: `godot --headless --path . -s tools/benchmark.gd` (see `docs/PERFORMANCE.md`).

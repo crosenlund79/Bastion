@@ -1,8 +1,34 @@
-# Bastion — Vertical Slice 001: implementation report
+# Bastion — implementation report (Vertical Slice 001 + Overnight Build 001)
 
 Branch `claude/cool-newton-syqcly`. Engine: Godot 4.7.2-stable. Tests: GUT 9.7.1.
-For what the slice contains, see [DESIGN.md](DESIGN.md); for performance, see
-[PERFORMANCE.md](PERFORMANCE.md).
+For what the game contains, see [DESIGN.md](DESIGN.md); for performance, see
+[PERFORMANCE.md](PERFORMANCE.md); for status against the brief, see
+[FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md).
+
+## Overnight Build 001 additions
+
+Built on the Vertical Slice 001 code (same branch). Version 0.2.0.
+
+- **Save / load** (`src/save/save_game.gd`, new module):
+  - A generic snapshot of script properties of the world, armies (with fog), deposits, living
+    units and structures (with weapon cooldowns and targets) and AI commanders (with RNG
+    state).
+  - Restoring rebuilds the world from the seed (the map regenerates deterministically), then
+    re-places structures and units with their original ids. Power values are restored as
+    saved, not recomputed, so a restored match continues in step with the original.
+  - The match adds camera, control groups, speed and objectives. One slot, `user://saves/`.
+- **Guidance** (`src/ui/objectives.gd`, HUD):
+  - A 13-step objectives panel that checks the live simulation state and leads through the
+    loop; steps latch once done.
+  - An F1 field manual that pauses the game; tooltips on the top bar.
+  - Pause menu: resume, save, load, help, restart, quit to title. The title screen offers
+    "Continue saved game".
+  - Fixed while adding these: the pause menu could not be closed with Esc.
+- **Strip-mine deposits** (`src/view/world_view.gd`):
+  - A procedurally generated pit texture (terraced benches, spiral haul road, irregular rim)
+    projected as a decal on the terrain only. Entity models moved to render layer 2 so decals
+    do not paint them.
+  - Spoil piles scale with the deposit's richness, so decline is visible.
 
 ## Architecture
 
@@ -131,23 +157,32 @@ user can confirm or change them.
   - Manual feel checks (`tests/MANUAL_CHECKS.md`) need a person at a real machine.
   - Controls and UI were exercised by an automated interface test that drives the real game
     scene with synthetic input, not by hand.
-- **Not implemented** (none was requested for this slice):
-  - save/load;
+- **Not implemented** (not requested):
   - options menu (key rebinding, volume, graphics quality);
-  - difficulty settings.
+  - difficulty settings;
+  - more than one save slot.
 - **Audio scope:** weapons, explosions, UI and wind. No engine sounds, voices or music.
 - **Terrain is not destructible:** voxel destruction is a roadmap item.
 - **Future directions** in [ROADMAP.md](ROADMAP.md) are documented only.
 
 ## Test results
 
-Final run on 2026-12-07: Godot 4.7.2 headless, GUT 9.7.1. The exact commands are in
-`tests/README.md`.
+Final run for Overnight Build 001 on 2026-12-07: Godot 4.7.2 headless, GUT 9.7.1. The exact
+commands are in `tests/README.md`.
 
 | Suite | Scripts | Tests | Passed | Failed | Asserts | Time |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unit (`tests/unit`) | 14 | 71 | 71 | 0 | 423 | 30 s |
-| Integration (`tests/integration`) | 4 | 15 | 15 | 0 | 70 | 29 s |
+| Unit (`tests/unit`) | 16 | 78 | 78 | 0 | 881 | 28 s |
+| Integration (`tests/integration`) | 4 | 17 | 17 | 0 | 90 | 25 s |
+
+New in Overnight Build 001:
+
+- `test_save_game`: a 7-minute two-AI match saved and restored; state, occupancy, deposits and
+  AI plans match; the restored match plays 2 more minutes in step with the original.
+- `test_objectives`: the steps follow the loop; completed steps stay done; discover and secure
+  checks.
+- `test_player_interface`: save and load through the real match (F5/F9 path), and the help
+  panel, Esc and pause menu behaviour.
 
 Gameplay scenarios covered by the integration tests:
 

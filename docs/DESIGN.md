@@ -1,4 +1,4 @@
-# Bastion — Vertical Slice 001 design
+# Bastion — Overnight Build 001 design
 
 A singleplayer, defence-focused voxel real-time strategy game set on near-future Earth.
 Grounded military and industrial technology only: no aliens, magic or space.
@@ -10,7 +10,8 @@ The design draws on four kinds of game:
 - large-scale strategy games for scale and strategic zoom;
 - light RPG-style progression of the people who crew the base.
 
-This document describes what Vertical Slice 001 implements. Future directions are recorded
+This document describes what is implemented (Vertical Slice 001 plus the Overnight Build 001
+additions). Future directions are recorded
 separately in [ROADMAP.md](ROADMAP.md) and are **not** implemented.
 
 ## The slice in one sentence
@@ -47,9 +48,12 @@ perimeter lets a smaller force beat a stronger attacker.
 - **Autonomous harvesters** pick a known deposit (rich, near, uncrowded; rare earths are
   preferred when the army is short of them), extract, return to the nearest refinery, unload
   and repeat. They withdraw from a deposit for a while after being attacked there.
+- **Compact, rich strip-mining deposits.** Each deposit covers only a few tiles (radius
+  3.5–4.5) but yields fast. Known deposits are drawn as terraced open-pit mines with a spiral
+  haul road: rust-coloured for ore, dark green and violet for rare earths.
 - **Deposits decline but are never exhausted.** Richness falls as material is extracted, down
   to a floor of 30 %, so old fields keep producing slowly and new ones are worth contesting
-  (`src/sim/deposit.gd`).
+  (`src/sim/deposit.gd`). The spoil piles at a pit shrink as its richness falls.
 - **Rare-earth deposits are hidden** until a **Geological Survey Aircraft** scans them. Scanned
   cells also record a mineral *signal* (strong near any deposit, including undiscovered ones):
   the **geology overlay** (F2) shows this signal and points the next flight towards a hidden
@@ -199,7 +203,22 @@ How it plays:
   - minimap;
   - selection panel (portrait icons, health, crew, experience, power state);
   - contextual command card (orders, construction, production queues).
-- **Panels:** engineering panel (T); pause menu; end screen with statistics.
+- **Panels:**
+  - engineering panel (T);
+  - pause menu (Esc): resume, save, load, help, restart, quit to title;
+  - end screen with statistics.
+- **Guidance:**
+  - an **objectives panel** (top right) leads a new player through the whole loop in 13
+    steps: power, refinery, factory, fortify, aviation, survey, discover, secure, outpost,
+    harvest, research, manufacture, victory. Each step has a hint, and completed steps are
+    announced;
+  - a **field manual** (F1) explains the loop, resources, power, defence, units and controls
+    in game, and pauses while open;
+  - tooltips on the resource, power and personnel readouts.
+- **Save / load:** one quick-save slot (F5 / F9, the pause menu, and "Continue" on the title
+  screen). It stores the full simulation (units, structures, deposits, fog, research,
+  personnel, AI plans) plus camera, control groups and objectives; a loaded match starts
+  paused (`src/save/save_game.gd`).
 - **Overlays:** geology, power and personnel.
 - **In-world feedback:**
   - health bars and waypoints;

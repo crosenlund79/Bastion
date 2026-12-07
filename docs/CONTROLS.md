@@ -1,4 +1,7 @@
-# Bastion — Controls (Vertical Slice 001)
+# Bastion — Controls (Overnight Build 001)
+
+Press **F1** in game for the same reference (the field manual), and follow the objectives panel
+(top right) for a guided first match.
 
 ## Camera
 
@@ -68,14 +71,16 @@ dragged as a line. Shift keeps the placement mode for several structures.
 | --- | --- |
 | Space | Tactical pause (orders can still be given while paused) |
 | + / - | Game speed 0.5×, 1×, 1.5×, 2×, 3× |
-| F1 | Overlay off |
-| F2 | Geology overlay (known deposits, richness) |
-| F3 | Power overlay (grid, links, unpowered structures) |
-| F4 | Personnel overlay (crew and experience labels) |
+| F1 | Help / field manual (pauses the game while open) |
+| F2 | Geology overlay on/off (known deposits, richness) |
+| F3 | Power overlay on/off (grid, links, unpowered structures) |
+| F4 | Personnel overlay on/off (crew and experience labels) |
+| F5 | Quick save (one slot) |
+| F9 | Load the quick save |
 | T | Engineering (research) panel |
-| Esc | Cancel the current mode, else the pause menu |
+| Esc | Cancel the current mode, else close the help, else open/close the pause menu (Resume, Save, Load, Help, Restart, Quit to title) |
 
 ## Command line
 
 `--seed=N` (map/match seed), `--quick` (skip the title menu), `--reveal` (no fog),
-`--ai-vs-ai` (observe two AI commanders).
+`--ai-vs-ai` (observe two AI commanders), `--continue` (load the quick save directly).

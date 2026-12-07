@@ -1,4 +1,4 @@
-# BASTION — Vertical Slice 001
+# BASTION — Overnight Build 001
 
 A singleplayer, defence-focused **voxel real-time strategy** game set on near-future Earth.
 Build a centralised industrial base on a desert plateau, run power lines out to remote
@@ -21,10 +21,12 @@ More screenshots, including the geology, power and personnel overlays, are in
   1. Download the `Bastion_windows_…` or `Bastion_linux_…` artifact from the repository's
      **Actions → Build** run for a branch.
   2. Extract it and run `Bastion.exe` or `Bastion.x86_64`. No Godot installation is needed.
-- **Options:** `--seed=N`, `--quick` (skip the menu), `--reveal` (no fog), `--ai-vs-ai`
+- **Options:** `--seed=N`, `--quick` (skip the menu), `--continue` (load the quick save),
+  `--reveal` (no fog), `--ai-vs-ai`
   (observe).
 
-Controls are in [docs/CONTROLS.md](docs/CONTROLS.md). In short:
+The objectives panel (top right) guides a first match through the whole loop, and **F1**
+opens the in-game field manual. Full controls are in [docs/CONTROLS.md](docs/CONTROLS.md). In short:
 
 - **Select:** left click or drag.
 - **Order:** right click.
@@ -33,6 +35,7 @@ Controls are in [docs/CONTROLS.md](docs/CONTROLS.md). In short:
 - **Pause:** Space (tactical pause; orders still work).
 - **Speed:** + and -.
 - **Overlays:** F2 geology, F3 power, F4 personnel.
+- **Save / load:** F5 quick save, F9 load (also in the Esc menu and on the title screen).
 - **Engineering:** T.
 
 ## Documentation
@@ -41,6 +44,8 @@ Controls are in [docs/CONTROLS.md](docs/CONTROLS.md). In short:
 | --- | --- |
 | [docs/DESIGN.md](docs/DESIGN.md) | What the slice implements: battlefield, economy, power, defence, engineering, units, personnel, AI, UX |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Future directions (documented only, not implemented) |
+| [docs/FEATURE_CHECKLIST.md](docs/FEATURE_CHECKLIST.md) | Implemented versus outstanding, against the Overnight Build 001 brief |
+| [docs/KNOWN_ISSUES_AND_PLAYTEST.md](docs/KNOWN_ISSUES_AND_PLAYTEST.md) | Known issues and the recommended playtest checklist |
 | [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | Architecture, decisions, deviations, limitations, test results |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Benchmark method and results (large unit counts, more armies) |
 | [docs/CONTROLS.md](docs/CONTROLS.md) | Full controls |

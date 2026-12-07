@@ -12,3 +12,5 @@ Record only observations found during approved work. An item here is **not** per
 | 2026-12-07 | No save/load, options menu (key rebinding, graphics quality, volume) or difficulty selection. | Vertical Slice 001 UX |
 | 2026-12-07 | `.github/workflows/build.yml` builds on every push to `claude/**` and `main`; the user may want it narrowed (e.g. manual runs only) once development pace increases. | Vertical Slice 001 build |
 | 2026-12-07 | The exported build logs "Image format RGB8 not supported by hardware, converting to RGBA8" repeatedly (fog-of-war/overlay textures, software Vulkan renderer); using RGBA8 images would avoid a per-update conversion on such drivers. | Exported Linux build check |
+| 2026-12-07 | Overnight Build 001 added one quick-save slot; the options menu and difficulty selection from the entry above remain open. Named save slots, autosave and save-version migration would be needed for long multi-session skirmishes (roadmap). | Overnight Build 001 save/load |
+| 2026-12-07 | Wreck and rubble props and particle effects are view-only and are not saved; after a load, recent battle debris is gone. | Overnight Build 001 save/load |
