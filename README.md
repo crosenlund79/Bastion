@@ -10,7 +10,7 @@ defences, survey for rare earths, and hold a perimeter against an AI that plays 
 | --- | --- |
 | ![Close zoom](docs/screenshots/close.png) | ![Strategic zoom](docs/screenshots/strategic.png) |
 
-More screenshots, including the geology, power and personnel overlays, are in
+More screenshots, including the overlays, the objectives panel and the field manual, are in
 [docs/screenshots/](docs/screenshots/).
 
 ## Play
