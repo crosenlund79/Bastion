@@ -11,3 +11,4 @@ Record only observations found during approved work. An item here is **not** per
 | 2026-12-07 | Rendering was verified only with a software Vulkan rasteriser (Mesa lavapipe) in a headless container; frame rate and visual quality on real GPUs (Windows/Linux) are not yet measured. | Vertical Slice 001 screenshots |
 | 2026-12-07 | No save/load, options menu (key rebinding, graphics quality, volume) or difficulty selection. | Vertical Slice 001 UX |
 | 2026-12-07 | `.github/workflows/build.yml` builds on every push to `claude/**` and `main`; the user may want it narrowed (e.g. manual runs only) once development pace increases. | Vertical Slice 001 build |
+| 2026-12-07 | The exported build logs "Image format RGB8 not supported by hardware, converting to RGBA8" repeatedly (fog-of-war/overlay textures, software Vulkan renderer); using RGBA8 images would avoid a per-update conversion on such drivers. | Exported Linux build check |

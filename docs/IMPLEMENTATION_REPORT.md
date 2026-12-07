@@ -141,7 +141,52 @@ user can confirm or change them.
 
 ## Test results
 
-RESULTS_PLACEHOLDER
+Final run on 2026-12-07: Godot 4.7.2 headless, GUT 9.7.1. The exact commands are in
+`tests/README.md`.
+
+| Suite | Scripts | Tests | Passed | Failed | Asserts | Time |
+| --- | --- | --- | --- | --- | --- | --- |
+| Unit (`tests/unit`) | 14 | 71 | 71 | 0 | 423 | 30 s |
+| Integration (`tests/integration`) | 4 | 15 | 15 | 0 | 70 | 29 s |
+
+Gameplay scenarios covered by the integration tests:
+
+| Scenario | Result |
+| --- | --- |
+| **Progression loop** (`test_progression_loop`): survey → discover → secure (pylon line + Defence Node) → fortify (guns) → harvest rare earths → research Composite Armour → manufacture a Heavy Tank | Rare earths found after 18 s of surveying; loop complete at t = 464 s with 100 rare earths mined |
+| **Defensive engagement** (`test_battle_scenarios`): a walled line of 3 guns (1,725 ore) against 10 light tanks (3,200 ore) | 0/10 attackers left, 3/3 guns standing, HQ at 100 % |
+| **Undefended control case:** the same attack against an undefended base | The HQ is badly damaged or destroyed |
+| **Power interruption:** killing the first pylon of a line | The outpost gun goes silent, one notification is raised, and the gun does not fire; rebuilding the pylon restores power and fire |
+| **Personnel losses and recovery:** shelling a veteran-crewed institute | Casualties and lost experience; posts refilled from the reserve with lower experience; recruitment rebuilds numbers |
+| **AI vs AI, 15 minutes** (`test_ai_match`) | Both sides develop and fight after the grace period; 1.33 ms per tick including both AIs |
+| **Player interface** (`test_player_interface`, the real game scene driven with synthetic input) | Click selection and the construction card; placing a power plant; right-click move; orders while paused; control groups; production from the card; the engineering panel; overlay images |
+
+Unit tests cover every simulation module, plus these checks:
+
+- the AI's own fog (attack orders only target what it can see or remembers);
+- the alert grouping;
+- the asset resolver (precedence, missing/invalid fallback, PNG/OGG/WAV, override-root
+  selection).
+
+**Exported build checks** (`build/`, not committed):
+
+- **Linux** (`Bastion.x86_64`, release template, embedded pack):
+  - Started from a separate folder under a virtual display. It ran 300 frames of a match with
+    no script errors.
+  - With `custom/audio/ambient/wind.ogg` next to the executable, the override was used (verbose
+    log: `AssetResolver: audio override …/custom/audio/ambient/wind.ogg`).
+  - With an invalid file in the same place, the game logged the warning and used the template.
+  - No rebuild was needed between these runs.
+- **Windows** (`Bastion.exe`): exported successfully but **not run**; no Windows machine or
+  Wine is available here.
+- **Not verified:** a *graphics* override in an exported build. It uses the same code path,
+  which the unit tests cover.
+
+**Not run:**
+
+- the manual checklist (`tests/MANUAL_CHECKS.md`), which needs a person at a real machine;
+- GPU frame-rate measurements;
+- the GitHub Actions workflow, which runs after the push.
 
 ## Remaining work
 
