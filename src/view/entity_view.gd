@@ -67,6 +67,7 @@ static func make_model(p_type: String, p_army: int) -> EntityView:
 func _mesh(m: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
+	mi.layers = 2   # models: not painted by ground decals (layer 1 = terrain)
 	meshes.append(mi)
 	return mi
 

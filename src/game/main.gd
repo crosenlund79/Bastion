@@ -60,7 +60,7 @@ func _show_menu() -> void:
 	var t := UiTheme.label("BASTION", 54, UiTheme.AMBER)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var st := UiTheme.label("Vertical Slice 001 — Qasr Basin skirmish", 16, UiTheme.DIM)
+	var st := UiTheme.label("Overnight Build 001 — Qasr Basin skirmish", 16, UiTheme.DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(st)
 	var brief := RichTextLabel.new()

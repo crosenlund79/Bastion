@@ -267,6 +267,9 @@ func sync(alpha: float, dt: float, cam_zoom: float) -> void:
 	if _power_t <= 0.0:
 		_power_t = 0.5
 		_update_power_lines()
+		for d in world.map.deposits:
+			if _deposit_nodes.has(d.id):
+				_scale_piles(d)
 	_update_rings()
 	effects.update(dt, world.projectiles, alpha, Defs.TICK, _proj_h)
 
@@ -419,8 +422,20 @@ func _update_deposit(d: Deposit) -> void:
 	_deposit_nodes[d.id] = root
 	var rng := RandomNumberGenerator.new()
 	rng.seed = d.id * 977 + 13
+	# The open pit: terraced benches and a haul road projected on the ground.
+	var dec := Decal.new()
+	dec.texture_albedo = _pit_texture(d.type)
+	var span := d.radius * 2.0 + 3.0
+	dec.size = Vector3(span, 6.0, span)
+	dec.position = Vector3(d.center.x, terrain.height_at(d.center), d.center.y)
+	dec.rotation.y = rng.randf() * TAU
+	dec.upper_fade = 0.3
+	dec.lower_fade = 0.3
+	dec.cull_mask = 1
+	root.add_child(dec)
 	var kind := "rare_pile" if d.type == "rare" else "ore_pile"
 	var n := int(d.radius * (2.5 if d.type == "ore" else 2.0))
+	var piles: Array = []
 	for i in n:
 		var a := rng.randf() * TAU
 		var r := sqrt(rng.randf()) * d.radius * 0.9
@@ -428,9 +443,81 @@ func _update_deposit(d: Deposit) -> void:
 		var m := EntityView.make_model(kind, 0)
 		m.position = Vector3(p.x, terrain.height_at(p), p.y)
 		m.rotation.y = rng.randf() * TAU
-		m.scale = Vector3.ONE * rng.randf_range(0.7, 1.3)
+		var sc := rng.randf_range(0.7, 1.3)
+		m.scale = Vector3.ONE * sc
+		m.set_meta("base_scale", sc)
 		m.set_shadows(false)
 		root.add_child(m)
+		piles.append(m)
+	root.set_meta("piles", piles)
+	_scale_piles(d)
+
+
+## Visible depletion: the ore heaps shrink as the deposit is worked down
+## towards its permanent floor.
+func _scale_piles(d: Deposit) -> void:
+	var root: Node3D = _deposit_nodes.get(d.id)
+	if root == null:
+		return
+	var f := (d.richness() - Defs.DEPOSIT_FLOOR) / (1.0 - Defs.DEPOSIT_FLOOR)
+	var k := lerpf(0.45, 1.0, f)
+	for m in root.get_meta("piles", []):
+		m.scale = Vector3.ONE * float(m.get_meta("base_scale")) * k
+
+
+static var _pit_tex := {}
+
+
+## Procedural strip-mine texture: concentric benches stepping down to the
+## pit floor, a haul road, and mineral colouring (rust ore / dark green-violet
+## rare earths). Transparent outside an irregular rim.
+static func _pit_texture(type: String) -> Texture2D:
+	if _pit_tex.has(type):
+		return _pit_tex[type]
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var rare := type == "rare"
+	var c_top := Color(0.62, 0.36, 0.22) if not rare else Color(0.34, 0.38, 0.33)
+	var c_low := Color(0.42, 0.2, 0.12) if not rare else Color(0.24, 0.2, 0.3)
+	var c_vein := Color(0.75, 0.45, 0.2) if not rare else Color(0.38, 0.62, 0.55)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7 if rare else 3
+	var wob: Array = []
+	for i in 16:
+		wob.append(rng.randf_range(-0.06, 0.06))
+	for y in n:
+		for x in n:
+			var q := Vector2(x + 0.5, y + 0.5) / n * 2.0 - Vector2.ONE
+			var r := q.length()
+			var ang := atan2(q.y, q.x)
+			var wi := int(floor((ang + PI) / TAU * 16.0)) % 16
+			var rim: float = 0.92 + wob[wi]
+			if r > rim:
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+				continue
+			var t := r / rim
+			var bench: float = floor(t * 4.0)
+			var fb: float = t * 4.0 - bench
+			var c := c_low.lerp(c_top, bench / 3.0)
+			# bench edge: lit lip then shadowed face
+			if fb > 0.86:
+				c = c.lightened(0.18)
+			elif fb < 0.12:
+				c = c.darkened(0.3)
+			# voxel speckle and veins
+			var h := fposmod(sin(float(x) * 12.9898 + float(y) * 78.233) * 43758.5453, 1.0)
+			c = c.darkened(h * 0.12)
+			if h > 0.93:
+				c = c_vein
+			# haul road spiralling out of the pit
+			var road := absf(fposmod(ang + t * 1.6, TAU) - 0.6)
+			if road < 0.09 and t > 0.25:
+				c = Color(0.7, 0.6, 0.46)
+			var a := 1.0 - smoothstep(rim - 0.08, rim, r)
+			img.set_pixel(x, y, Color(c.r, c.g, c.b, a * 0.92))
+	var tex := ImageTexture.create_from_image(img)
+	_pit_tex[type] = tex
+	return tex
 
 
 # --- power lines ------------------------------------------------------------------
