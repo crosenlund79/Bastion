@@ -296,6 +296,9 @@ func message(text: String, kind: String = "info", pos: Vector2 = Vector2.INF) ->
 		"built": c = UiTheme.GOOD
 	b.add_theme_color_override("font_color", c)
 	b.add_theme_font_size_override("font_size", 14)
+	# Dark outline keeps notifications readable over bright sand and at strategic zoom.
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	b.add_theme_constant_override("outline_size", 4)
 	b.set_meta("t", 0.0)
 	if pos != Vector2.INF:
 		b.pressed.connect(func(): match_.cam.focus(pos))
