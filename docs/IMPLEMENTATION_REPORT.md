@@ -217,10 +217,12 @@ Unit tests cover every simulation module, plus these checks:
 - **Not verified:** a *graphics* override in an exported build. It uses the same code path,
   which the unit tests cover.
 
-**GitHub Actions** (`.github/workflows/build.yml`): run 47906427712 on commit d7e2209 succeeded.
-The test job passed. The Windows and Linux export jobs passed and uploaded
-`Bastion_windows_x64_v0.1.0_d7e2209` (≈40 MB zip) and `Bastion_linux_x64_v0.1.0_d7e2209`
-(≈30 MB zip).
+**GitHub Actions** (`.github/workflows/build.yml`):
+
+- Overnight Build 001: run 47943866724 on commit dc21bc3 succeeded. The test job passed. The
+  Windows and Linux export jobs passed and uploaded `Bastion_windows_x64_v0.2.0_dc21bc3`
+  (≈40 MB zip) and `Bastion_linux_x64_v0.2.0_dc21bc3` (≈30 MB zip).
+- Vertical Slice 001: run 47906427712 on commit d7e2209 succeeded (v0.1.0 artifacts).
 
 **Not run:**
 
