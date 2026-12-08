@@ -269,6 +269,13 @@ Unit tests cover every simulation module, plus these checks:
   Windows and Linux export jobs passed and uploaded `Bastion_windows_x64_v0.2.0_dc21bc3`
   (≈40 MB zip) and `Bastion_linux_x64_v0.2.0_dc21bc3` (≈30 MB zip).
 - Vertical Slice 001: run 47906427712 on commit d7e2209 succeeded (v0.1.0 artifacts).
+- Keyboard-only test mode (0.2.1): run 48173977020 on commit fec56db.
+  - The test job and both exports succeeded.
+  - Both uploads failed: "Artifact storage quota has been hit" (14 artifacts, about 463 MB).
+  - The Windows build was instead exported locally with the same preset and packaging
+    (`Bastion_windows_x64_v0.2.1_fec56db.zip`, about 39 MB) and handed over directly.
+  - The Linux build, exported the same way, ran 40 s under a virtual display with keyboard
+    mode on, with no script errors.
 
 **Not run:**
 
