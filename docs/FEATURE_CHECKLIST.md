@@ -117,6 +117,7 @@ still outstanding (see [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.
 | Save/load | ✅ | One quick-save slot: F5 / F9, Esc menu, "Continue" on the title screen |
 | Restart | ✅ | Esc menu |
 | Understandable without external documentation | ✅ | Objectives panel guiding the whole loop; F1 field manual; tooltips; placement reasons |
+| Keyboard-only test mode (development utility) | ✅ | Title screen / Esc menu; persisted; layout in [CONTROLS.md](CONTROLS.md#keyboard-only-test-mode) |
 | Options menu (rebinding, volume, graphics) | ☐ | Not requested; in BACKLOG |
 | Difficulty settings | ☐ | Not requested; in BACKLOG |
 | Multiple named save slots, autosave | ☐ | One slot only |

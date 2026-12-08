@@ -5,6 +5,7 @@ extends SceneTree
 ## --cam=x,z,dist,yaw_deg   --reveal   --select=type (select player units of a type)
 ## --overlay=geology|power|personnel   --frames=N (frames to render before capture)
 ## --help-panel (open the in-game help)
+## --keyboard (keyboard-only test mode, not saved)   --focus=N (focus command card button N)
 
 var _m: Match
 var _out := "user://shot.png"
@@ -13,6 +14,7 @@ var _n := 0
 var _cam := []
 var _select := ""
 var _help := false
+var _focus := -1
 
 
 func _initialize() -> void:
@@ -41,6 +43,10 @@ func _initialize() -> void:
 			_frames = int(a.substr(9))
 		elif a == "--help-panel":
 			_help = true
+		elif a == "--keyboard":
+			KeyboardMode.enabled = true
+		elif a.begins_with("--focus="):
+			_focus = int(a.substr(8))
 	_m = Match.new()
 	root.add_child(_m)
 	_m.start(seed, opts)
@@ -73,6 +79,10 @@ func _initialize() -> void:
 
 func _process(_dt: float) -> bool:
 	_n += 1
+	if _n == 3 and _focus >= 0:
+		_m.hud._refresh_commands()
+		var b: Control = _m.hud._cmd_grid.get_child(mini(_focus, _m.hud._cmd_grid.get_child_count() - 1))
+		b.grab_focus()
 	if _n == _frames:
 		var img := root.get_viewport().get_texture().get_image()
 		img.save_png(_out)

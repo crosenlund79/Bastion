@@ -44,6 +44,12 @@ var _obj_list: RichTextLabel
 var _obj_t := 0.0
 var _obj_expanded := false
 var _help: PanelContainer
+var _reticle: Control              ## keyboard-only test mode: fixed aim point
+var _focus_tip: PanelContainer     ## keyboard-only test mode: what the focused button does
+var _focus_tip_text: Label
+var _kb_check: CheckButton
+var _kb_sens: HSlider
+var _hint_mode := ""
 
 
 func setup(m: Match) -> void:
@@ -70,7 +76,9 @@ func setup(m: Match) -> void:
 	_hint.size = Vector2(400, 24)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(_hint)
+	_build_keyboard_aids()
 	m.controller.selection_changed.connect(_on_selection)
+	apply_keyboard_mode()
 
 
 # --- layout ---------------------------------------------------------------------------
@@ -116,21 +124,21 @@ func _build_top() -> void:
 		var b := Button.new()
 		b.text = o[1]
 		b.toggle_mode = true
-		b.focus_mode = Control.FOCUS_NONE
+		_focusable(b)
 		var mode: String = o[0]
 		b.pressed.connect(func(): set_overlay("" if overlay_mode == mode else mode))
 		h.add_child(b)
 		_overlay_btns[mode] = b
 	var eb := Button.new()
 	eb.text = "Engineering T"
-	eb.focus_mode = Control.FOCUS_NONE
+	_focusable(eb)
 	eb.pressed.connect(toggle_research)
 	h.add_child(eb)
 	_top_time = UiTheme.label("", 15)
 	h.add_child(_top_time)
 	var mb := Button.new()
 	mb.text = "Menu"
-	mb.focus_mode = Control.FOCUS_NONE
+	_focusable(mb)
 	mb.pressed.connect(toggle_menu)
 	h.add_child(mb)
 
@@ -198,7 +206,7 @@ func _build_engineering() -> void:
 	h.add_child(t)
 	var x := Button.new()
 	x.text = "Close"
-	x.focus_mode = Control.FOCUS_NONE
+	_focusable(x)
 	x.pressed.connect(toggle_research)
 	h.add_child(x)
 	v.add_child(UiTheme.label("Knowledge comes from research institutes; programmes also consume\nmaterials. Rare-earth programmes need rare earths in stock to progress.", 12, UiTheme.DIM))
@@ -215,6 +223,7 @@ func _build_menu() -> void:
 		["Restart skirmish", func(): match_.finished.emit("restart")],
 		["Quit to title", func(): match_.finished.emit("menu")],
 	])
+	_add_settings(_menu.get_child(0))
 	_end = _modal("", [
 		["Continue watching", func(): _end.visible = false],
 		["New skirmish", func(): match_.finished.emit("restart")],
@@ -268,6 +277,7 @@ func modal_open() -> bool:
 
 
 func set_cursor_hint(mode: String) -> void:
+	_hint_mode = mode
 	var t := ""
 	match mode:
 		"amove": t = "ATTACK-MOVE: left click a destination or target (right click cancels)"
@@ -276,6 +286,8 @@ func set_cursor_hint(mode: String) -> void:
 		"repair": t = "REPAIR: left click a damaged structure"
 		"survey": t = "SURVEY: left click the centre of the area to survey"
 		"build": t = "PLACE: left click (Shift keeps placing; drag for wall / pylon lines) — right click cancels"
+	if KeyboardMode.enabled:
+		t = t.replace("drag for", "hold F and move for").replace("left click", "F").replace("right click", "Q")
 	_hint.text = t
 
 
@@ -355,6 +367,8 @@ func _process(dt: float) -> void:
 	if _obj_t <= 0.0:
 		_obj_t = 1.0
 		_refresh_objectives()
+	if KeyboardMode.enabled:
+		_update_focus_tip()
 	_overlay_t -= dt
 	if overlay_mode != "" and _overlay_t <= 0.0:
 		_overlay_t = 1.0
@@ -405,8 +419,10 @@ func _refresh_selection() -> void:
 		sig += "%d," % e.id
 	if sig != _sel_sig:
 		_sel_sig = sig
+		var fi := _focused_index(_sel_icons)
 		for c in _sel_icons.get_children():
 			c.queue_free()
+		var made: Array = []
 		if ents.size() > 1:
 			var counts := {}
 			for e in ents:
@@ -418,11 +434,15 @@ func _refresh_selection() -> void:
 				b.custom_minimum_size = Vector2(56, 56)
 				b.text = "%d" % counts[t]
 				b.tooltip_text = _name_of(t)
-				b.focus_mode = Control.FOCUS_NONE
+				_focusable(b)
 				var tt: String = t
 				b.pressed.connect(func(): _select_type(tt))
 				_sel_icons.add_child(b)
-	if ents.is_empty():
+				made.append(b)
+		_restore_focus(made, fi)
+	if ents.is_empty() and KeyboardMode.enabled:
+		_sel_text.text = "[color=#9a9580]No selection. F selects at the aim point (hold F and move to box-select; double-tap F or Ctrl+F: same type).\nQ orders at the aim point. Tab: command card and panels. Space pauses.[/color]"
+	elif ents.is_empty():
 		_sel_text.text = "[color=#9a9580]No selection. Drag to select units; click structures to manage them.\nRight click to order. Space pauses (orders can still be given).[/color]"
 	elif ents.size() == 1:
 		_sel_text.text = _describe(ents[0])
@@ -605,12 +625,14 @@ func _refresh_commands() -> void:
 	if sig == _cmd_sig:
 		return
 	_cmd_sig = sig
+	var fi := _focused_index(_cmd_grid)
 	for c in _cmd_grid.get_children():
 		c.queue_free()
+	var made: Array = []
 	for c in cmds:
 		var bt := Button.new()
 		bt.custom_minimum_size = Vector2(78, 60)
-		bt.focus_mode = Control.FOCUS_NONE
+		_focusable(bt)
 		bt.tooltip_text = c[2]
 		bt.disabled = not c[3]
 		bt.clip_text = true
@@ -629,10 +651,13 @@ func _refresh_commands() -> void:
 		bt.pressed.connect(c[4])
 		if c.size() > 5:
 			var right: Callable = c[5]
+			bt.set_meta("secondary", right)   # Q on the focused button (keyboard-only test mode)
 			bt.gui_input.connect(func(ev):
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 					right.call())
 		_cmd_grid.add_child(bt)
+		made.append(bt)
+	_restore_focus(made, fi)
 
 
 func _cancel_one(bid: int, t: String) -> void:
@@ -652,6 +677,8 @@ func toggle_research() -> void:
 	_eng_sig = ""
 	if _eng_panel.visible:
 		_refresh_engineering()
+		if KeyboardMode.enabled:
+			_focus_in(_eng_list)
 
 
 func _refresh_engineering() -> void:
@@ -685,8 +712,10 @@ func _refresh_engineering() -> void:
 	if sig == _eng_sig:
 		return
 	_eng_sig = sig
+	var fi := _focused_index(_eng_list)
 	for c in _eng_list.get_children():
 		c.queue_free()
+	var made: Array = []
 	var head := "Research capacity: %.1f (institutes × staff × power)" % rate
 	if rate <= 0.0:
 		head = "No working Research Institute: build one in the heartland."
@@ -698,7 +727,7 @@ func _refresh_engineering() -> void:
 		var d: Dictionary = r[1]
 		var bt := Button.new()
 		bt.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		bt.focus_mode = Control.FOCUS_NONE
+		_focusable(bt)
 		bt.custom_minimum_size = Vector2(0, 40)
 		var queued: bool = a.research_queue.has(t)
 		bt.text = "%s   [%s]\n    %s · %ds — %s" % [d.name, r[2], UiTheme.fmt_cost(d.cost), int(d.time), d.unlocks]
@@ -714,6 +743,8 @@ func _refresh_engineering() -> void:
 				match_.issue({"type": "research", "tech": t})
 			_eng_sig = "")
 		_eng_list.add_child(bt)
+		made.append(bt)
+	_restore_focus(made, fi)
 
 
 # --- overlays ----------------------------------------------------------------------------------------
@@ -765,18 +796,18 @@ func _build_objectives() -> void:
 	h.add_child(_obj_title)
 	var all := Button.new()
 	all.text = "All"
-	all.focus_mode = Control.FOCUS_NONE
+	_focusable(all)
 	all.tooltip_text = "Show every objective"
 	all.pressed.connect(func(): _obj_expanded = not _obj_expanded; _refresh_objectives())
 	h.add_child(all)
 	var help := Button.new()
 	help.text = "Help F1"
-	help.focus_mode = Control.FOCUS_NONE
+	_focusable(help)
 	help.pressed.connect(toggle_help)
 	h.add_child(help)
 	var hide := Button.new()
 	hide.text = "–"
-	hide.focus_mode = Control.FOCUS_NONE
+	_focusable(hide)
 	hide.tooltip_text = "Minimise"
 	hide.pressed.connect(func(): _obj_text.visible = not _obj_text.visible; _obj_list.visible = _obj_text.visible and _obj_expanded)
 	h.add_child(hide)
@@ -846,7 +877,8 @@ A attack-move · P patrol · G guard · H hold · S stop · R repair · V survey
 Ctrl+0–9 assign group · 0–9 select (double tap: centre) · C centre · Home: base
 Wheel zoom (all the way out = strategic view) · Arrows / screen edges / middle drag pan · Q/E rotate
 Space tactical pause (orders still work) · +/- speed · F2/F3/F4 overlays · T engineering
-F5 quick save · F9 quick load · F1 this help · Esc menu"""
+F5 quick save · F9 quick load · F1 this help · Esc menu
+[b]Keyboard-only test mode[/b] (title screen or Esc menu): arrows aim at the screen centre · F / Q act there like left / right click · Ctrl+arrows rotate and zoom · Tab / Shift+Tab / Enter work the interface · Esc steps back · [ / ] sensitivity"""
 
 
 func _build_help() -> void:
@@ -864,6 +896,7 @@ func _build_help() -> void:
 	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	t.add_theme_font_size_override("normal_font_size", 14)
 	t.add_theme_font_size_override("bold_font_size", 15)
+	_focusable(t)   # keyboard-only test mode: arrows / Page Up / Page Down scroll it
 	v.add_child(t)
 	var b := Button.new()
 	b.text = "Close (F1)"
@@ -878,6 +911,8 @@ func help_open() -> bool:
 
 func toggle_help() -> void:
 	_help.visible = not _help.visible
+	if _help.visible and KeyboardMode.enabled:
+		_focus_in(_help)
 	if _help.visible and not match_.paused:
 		match_.toggle_pause()
 		_help.set_meta("unpause", true)
@@ -893,6 +928,8 @@ func toggle_menu() -> void:
 	_menu.visible = not _menu.visible
 	if _menu.visible:
 		_refresh_menu_info()
+		if KeyboardMode.enabled:
+			_focus_in(_menu)
 	if _menu.visible and not match_.paused:
 		match_.toggle_pause()
 		_menu.set_meta("unpause", true)
@@ -930,3 +967,174 @@ func game_over(won: bool) -> void:
 		["The enemy's Industrial Command has fallen." if won else "Industrial Command has been destroyed.",
 		_clock(), int(st.ore_mined), int(st.rare_mined), st.units_built, st.units_lost, st.kills, st.buildings_lost, st.personnel_lost, st.deposits_found])
 	_end.visible = true
+	if KeyboardMode.enabled:
+		_focus_in(_end)
+
+
+# --- keyboard-only test mode ------------------------------------------------------------------
+# A development and playtesting utility (see KeyboardMode): HUD buttons take
+# keyboard focus only while the mode is on, a fixed marker shows the aim point,
+# and the focused button's tooltip is shown as text (tooltips need a mouse).
+
+## HUD buttons ignore keyboard focus in the standard profile (Space and Enter
+## stay game keys) and take it in keyboard-only test mode.
+func _focusable(c: Control) -> void:
+	c.focus_mode = Control.FOCUS_ALL if KeyboardMode.enabled else Control.FOCUS_NONE
+	c.add_to_group("hud_kb_focus")
+
+
+func _build_keyboard_aids() -> void:
+	_reticle = Control.new()
+	_reticle.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle.draw.connect(func():
+		var c := _reticle.size * 0.5
+		var col := Color(1.0, 0.85, 0.4, 0.9)
+		_reticle.draw_arc(c, 9.0, 0.0, TAU, 24, col, 1.5)
+		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			_reticle.draw_line(c + d * 4.0, c + d * 14.0, col, 1.5))
+	_reticle.resized.connect(_reticle.queue_redraw)
+	root.add_child(_reticle)
+	_focus_tip = PanelContainer.new()
+	_focus_tip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_focus_tip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_focus_tip.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_focus_tip.offset_right = -6
+	_focus_tip.offset_bottom = -236
+	_focus_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_focus_tip.visible = false
+	root.add_child(_focus_tip)
+	_focus_tip_text = UiTheme.label("", 13)
+	_focus_tip_text.custom_minimum_size = Vector2(420, 0)
+	_focus_tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_focus_tip.add_child(_focus_tip_text)
+
+
+## Settings rows in the pause menu (the title screen has the same two).
+func _add_settings(v: Control) -> void:
+	v.add_child(HSeparator.new())
+	_kb_check = CheckButton.new()
+	_kb_check.text = "Keyboard-only test mode"
+	_kb_check.tooltip_text = "Development utility: play without a mouse (see Help)."
+	_kb_check.button_pressed = KeyboardMode.enabled
+	_kb_check.toggled.connect(func(on):
+		KeyboardMode.set_enabled(on)
+		apply_keyboard_mode())
+	v.add_child(_kb_check)
+	var h := HBoxContainer.new()
+	h.add_child(UiTheme.label("Keyboard look sensitivity  ", 14))
+	_kb_sens = HSlider.new()
+	_kb_sens.min_value = KeyboardMode.SENS_MIN
+	_kb_sens.max_value = KeyboardMode.SENS_MAX
+	_kb_sens.step = 0.05
+	_kb_sens.value = KeyboardMode.sensitivity
+	_kb_sens.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kb_sens.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_kb_sens.value_changed.connect(func(x):
+		KeyboardMode.set_sensitivity(x)
+		match_.cam.key_sens = KeyboardMode.sensitivity)
+	h.add_child(_kb_sens)
+	v.add_child(h)
+
+
+## Applies the current KeyboardMode settings to the camera, the controller's
+## aids and the HUD's focusable controls (also when toggled mid-match).
+func apply_keyboard_mode() -> void:
+	var on := KeyboardMode.enabled
+	root.theme = UiTheme.current()
+	match_.cam.keyboard = on
+	match_.cam.key_sens = KeyboardMode.sensitivity
+	_reticle.visible = on
+	if not on:
+		_focus_tip.visible = false
+		var f := _focus_owner()
+		if f != null and f.is_in_group("hud_kb_focus"):
+			root.get_viewport().gui_release_focus()
+	for c in root.find_children("*", "Control", true, false):
+		if c.is_in_group("hud_kb_focus"):
+			(c as Control).focus_mode = Control.FOCUS_ALL if on else Control.FOCUS_NONE
+	if _kb_check != null:
+		_kb_check.set_pressed_no_signal(on)
+		_kb_sens.set_value_no_signal(KeyboardMode.sensitivity)
+	set_cursor_hint(_hint_mode)
+	_sel_sig = ""
+	_refresh_t = 0.0
+
+
+## Tab with nothing focused: the open panel, else the command card, else the
+## first HUD control (Shift+Tab: the last one).
+func focus_first(backwards := false) -> void:
+	var box: Control = root
+	for p in [_menu, _end, _help, _eng_panel]:
+		if p.visible:
+			box = p
+			break
+	if box == root and _first_focusable(_cmd_grid) != null:
+		box = _cmd_grid
+	_focus_in(box, backwards)
+
+
+## Esc with a focused HUD control: close the engineering panel if the focus is
+## in it, otherwise just leave the interface (the arrows aim again).
+func focus_back() -> void:
+	var f := _focus_owner()
+	if f != null and _eng_panel.visible and _eng_panel.is_ancestor_of(f):
+		toggle_research()
+	root.get_viewport().gui_release_focus()
+
+
+func _focus_in(box: Control, backwards := false) -> void:
+	var c := _first_focusable(box, backwards)
+	if c != null:
+		c.grab_focus()
+
+
+func _first_focusable(n: Node, backwards := false) -> Control:
+	var kids := n.get_children()
+	if backwards:
+		kids.reverse()
+	for k in kids:
+		if not (k is Control) or k.is_queued_for_deletion() or not (k as Control).visible:
+			continue
+		if (k as Control).focus_mode == Control.FOCUS_ALL:
+			return k
+		var c := _first_focusable(k, backwards)
+		if c != null:
+			return c
+	return null
+
+
+## Index of the focused button among a container's buttons (-1 if none), so a
+## rebuilt panel can hand the focus to the button in the same place.
+func _focused_index(box: Control) -> int:
+	var f := _focus_owner()
+	if f == null or f.get_parent() != box:
+		return -1
+	var i := 0
+	for c in box.get_children():
+		if c == f:
+			return i
+		if c is Button:
+			i += 1
+	return -1
+
+
+func _focus_owner() -> Control:
+	return root.get_viewport().gui_get_focus_owner() if root.is_inside_tree() else null
+
+
+func _restore_focus(made: Array, i: int) -> void:
+	if i >= 0 and not made.is_empty():
+		(made[mini(i, made.size() - 1)] as Control).grab_focus()
+
+
+func _update_focus_tip() -> void:
+	var f := _focus_owner()
+	var t := ""
+	if f != null and f.is_in_group("hud_kb_focus"):
+		t = f.tooltip_text if f.tooltip_text != "" else (f.text if f is Button else "")
+		t = t.replace("Left click", "Enter / F").replace("Right click", "Q").replace("Click", "Enter")
+		if f is Button and (f as Button).disabled and t != "":
+			t = "[unavailable] " + t
+	_focus_tip.visible = t != ""
+	_focus_tip_text.text = t

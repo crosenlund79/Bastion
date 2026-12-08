@@ -85,7 +85,7 @@ func _draw() -> void:
 				draw_circle(_sp(p3), 4.0, Color(0.4, 1.0, 0.4, 0.8) if ok else Color(1.0, 0.3, 0.2, 0.8))
 		var reason := ctl.ghost_reason()
 		if reason != "":
-			var mp := get_viewport().get_mouse_position()
+			var mp: Vector2 = ctl.pointer()
 			_text(mp + Vector2(18, 28), reason, UiTheme.BAD if not reason.begins_with("Construction") else UiTheme.AMBER)
 		if ctl.build_type == "node" or ctl.build_type == "pylon":
 			_draw_link_hint(ctl)

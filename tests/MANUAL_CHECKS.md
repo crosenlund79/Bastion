@@ -87,3 +87,21 @@ controls. Record the date, platform and result in the task report.
 
 - [ ] Destroying the enemy Industrial Command shows the victory screen with statistics. Losing
       your own shows defeat. Restart and Menu work.
+
+## Keyboard-only test mode (no mouse)
+
+Do these without touching the mouse, ideally in the streamed browser session the mode is for.
+
+- [ ] On the title screen, Tab, Shift+Tab, the arrows and Enter reach every control. Switching
+      the mode on and restarting the game keeps it on.
+- [ ] In game, the amber aim marker sits at the screen centre. Held arrows move it smoothly.
+      Ctrl+arrows and Page Up / Down rotate and zoom. [ and ] change the speed.
+- [ ] A mouse resting at a screen edge does not pan; clicks and the wheel do nothing on the
+      battlefield.
+- [ ] F selects; hold F, move and release box-selects; Q moves units and sets rally points.
+- [ ] Build a power plant, a wall line (hold F and move) and a factory, queue a unit, remove
+      one with Q on the focused button, and research a programme. Use only Tab, the arrows,
+      Enter, F and Q.
+- [ ] Esc leaves the interface, closes the engineering panel and opens / closes the menu. The
+      help text scrolls with the arrows.
+- [ ] Turning the mode off in the Esc menu restores the standard mouse controls.

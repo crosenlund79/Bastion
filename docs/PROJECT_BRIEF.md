@@ -35,6 +35,8 @@ requests are described in [DESIGN.md](DESIGN.md) (implemented game) and
   - **Units:** constructor, harvester, light tank, heavy tank, mech, artillery, mobile AA, survey
     aircraft, fighter, gunship.
   - **RTS controls:** as listed in DESIGN.md and CONTROLS.md.
+  - **Development utility:** a keyboard-only test mode (persisted setting; layout in
+    CONTROLS.md).
   - **Personnel:** pool, staffing, passive XP, casualties, replenishment, expertise lost on
     death, optional overlay.
   - **AI:** same rules as the player, no omniscience, gives the player time to establish
@@ -66,41 +68,44 @@ requests are described in [DESIGN.md](DESIGN.md) (implemented game) and
 
 ## Current approved development objective
 
-**Status:** Overnight Build 001, approved by the user in conversation on 2026-12-07 (after
-Vertical Slice 001, which was delivered on the same branch). Delivered on branch
-`claude/cool-newton-syqcly`. A later task needs fresh approval.
+**Status:** Keyboard-only Test Mode, approved by the user in conversation on 2026-12-08. Delivered
+on branch `claude/cool-newton-syqcly` (version 0.2.1). A later task needs fresh approval. The
+previous objective, Overnight Build 001 (2026-12-07), was delivered on the same branch.
 
-- **User approval (reference / summary):** "BASTION — Overnight Build 001" request:
-  - Deliver a substantial, playable, visually impressive first vertical slice.
-  - Work autonomously, without stopping for approval of routine implementation decisions.
-  - Prioritise playable functionality, visual quality and delivery speed; the user does the
-    extensive gameplay testing.
-- **Objective (one by default):** Overnight Build 001, building on Vertical Slice 001.
+- **User approval (reference / summary):** "Implement a separate Keyboard-only Test Mode":
+  - a development and playtesting utility for Shadow PC in a browser, where the mouse cannot
+    be captured;
+  - lightweight; not a commercial alternative control scheme or an accessibility initiative.
+- **Objective (one by default):** a persistent, selectable keyboard-only test mode.
 - **In scope:**
-  - Everything listed under "Game decisions" above, at playable quality.
-  - Additions in this build:
-    - save/load (one quick-save slot);
-    - an in-game objectives guide through the whole loop, a help screen (F1) and tooltips;
-    - compact, rich strip-mine deposits whose decline is visible.
-  - Basic automated tests, integration checks and gameplay smoke tests.
-- **Out of scope:**
-  - Implementing any ROADMAP.md direction (documented only).
-  - Multiplayer, naval warfare, controllable infantry, commander units, space-related content.
-  - Spending paid external service credits.
-  - Modifying the reference repositories (read-only).
-- **Delivery / done when:**
-  - A playable Windows build exists (GitHub Actions artifact).
-  - Screenshots at close, intermediate and strategic zoom exist.
-  - Basic performance benchmarks at increasing unit counts exist.
-  - The project brief and roadmap are updated.
-  - An implemented-versus-outstanding checklist exists: [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md).
-  - Known issues and a morning playtest checklist exist:
-    [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.md).
-  - The development branch is committed and pushed.
-- **Relevant module tests:** `tests/unit/*`.
-- **Relevant integration/manual checks:**
-  - `tests/integration/*`.
-  - `tests/MANUAL_CHECKS.md`.
+  - A setting in the game's settings (title screen and Esc menu), persisted, with adjustable
+    keyboard look sensitivity.
+  - Arrow keys replace relative mouse movement for camera rotation and directional aiming;
+    holding them moves smoothly and continuously.
+  - F and Q replace the primary and secondary mouse actions; Tab / Shift+Tab navigate the
+    interface, Enter activates, Escape goes back or pauses.
+  - Every relevant interaction, menu and interface usable without a mouse or controller.
+  - No virtual cursor; no dependency on mouse position, capture or clicks while the mode is
+    on.
+  - Existing standard controls and keyboard bindings kept; conflicts resolved sensibly.
+  - The keyboard layout documented and included in the next playable build.
+- **Out of scope:** unrelated changes; a player-facing control scheme.
+- **Interpretation for this RTS** (recorded so it can be reviewed):
+  - **Aim point:** the fixed screen centre, moved with the camera; a marker, not a cursor.
+  - **WASD:** keeps its existing roles (A attack-move, S stop); Bastion has no WASD movement.
+  - **Q:** is the secondary action in this mode, so camera rotation moves to Ctrl+Left/Right
+    (E still rotates).
+- **Done when:**
+  - The mode works through the real game scene with keys only.
+  - The standard profile is unchanged.
+  - Tests pass.
+  - The layout is documented in CONTROLS.md.
+  - The build is pushed.
+- **Relevant tests:**
+  - `tests/unit/test_keyboard_mode.gd`;
+  - `tests/integration/test_keyboard_mode.gd`;
+  - `tests/integration/test_player_interface.gd` (standard profile);
+  - `tests/MANUAL_CHECKS.md` (keyboard-only section).
 
 ## Proposals awaiting user approval
 

@@ -16,6 +16,11 @@ var dist := 60.0
 var _want_dist := 60.0
 var _want_target := Vector3.ZERO
 var edge_pan := true
+## Keyboard-only test mode: no edge pan, Q is not rotate (it is the secondary
+## action), Ctrl+arrows rotate and zoom, Page Up / Page Down zoom, and the
+## keys pause while an interface element has keyboard focus.
+var keyboard := false
+var key_sens := 1.0
 var map_size := Vector2(256, 256)
 var _dragging := false
 var _rotating := false
@@ -63,7 +68,9 @@ func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	var speed := (14.0 + dist * 0.9) * dt
 	var mv := Vector2.ZERO
-	if not _text_focus():
+	if keyboard:
+		mv = _keyboard_look(dt)
+	elif not _text_focus():
 		# Arrow keys only: letter keys are unit commands (A attack-move, S stop).
 		if Input.is_key_pressed(KEY_UP):
 			mv.y -= 1
@@ -77,7 +84,7 @@ func _process(delta: float) -> void:
 			yaw -= 1.6 * dt
 		if Input.is_key_pressed(KEY_E):
 			yaw += 1.6 * dt
-	if edge_pan and DisplayServer.window_is_focused():
+	if edge_pan and not keyboard and DisplayServer.window_is_focused():
 		var vp := get_viewport()
 		var m := vp.get_mouse_position()
 		var s := vp.get_visible_rect().size
@@ -94,7 +101,7 @@ func _process(delta: float) -> void:
 		var fwd := Vector2(sin(yaw), -cos(yaw)) * -1.0
 		fwd = Vector2(-sin(yaw), -cos(yaw))
 		var right := Vector2(cos(yaw), -sin(yaw))
-		var d := (right * mv.x - fwd * mv.y).normalized() * speed
+		var d := (right * mv.x - fwd * mv.y).normalized() * speed * (key_sens if keyboard else 1.0)
 		_want_target += Vector3(d.x, 0, d.y)
 	_want_target.x = clampf(_want_target.x, 0.0, map_size.x)
 	_want_target.z = clampf(_want_target.z, 0.0, map_size.y)
@@ -102,6 +109,39 @@ func _process(delta: float) -> void:
 	target = target.lerp(_want_target, k)
 	dist = lerpf(dist, _want_dist, 1.0 - exp(-dt * 10.0))
 	_apply()
+
+
+## Keyboard-only test mode: arrows move the aim point (the camera target at
+## the screen centre); Ctrl+Left/Right rotate, Ctrl+Up/Down and Page Up/Down
+## zoom; E still rotates. Held keys move smoothly, scaled by the sensitivity.
+## Nothing moves while an interface element has focus (arrows navigate it).
+func _keyboard_look(dt: float) -> Vector2:
+	var mv := Vector2.ZERO
+	if get_viewport().gui_get_focus_owner() != null:
+		return mv
+	var ctrl := Input.is_key_pressed(KEY_CTRL)
+	var up := Input.is_key_pressed(KEY_UP)
+	var down := Input.is_key_pressed(KEY_DOWN)
+	var left := Input.is_key_pressed(KEY_LEFT)
+	var right := Input.is_key_pressed(KEY_RIGHT)
+	var zoom := 0.0
+	if ctrl:
+		if left:
+			yaw -= 1.6 * dt * key_sens
+		if right:
+			yaw += 1.6 * dt * key_sens
+		zoom = (1.0 if down else 0.0) - (1.0 if up else 0.0)
+	else:
+		mv = Vector2((1.0 if right else 0.0) - (1.0 if left else 0.0), (1.0 if down else 0.0) - (1.0 if up else 0.0))
+	if Input.is_key_pressed(KEY_E):
+		yaw += 1.6 * dt * key_sens
+	if Input.is_key_pressed(KEY_PAGEUP):
+		zoom -= 1.0
+	if Input.is_key_pressed(KEY_PAGEDOWN):
+		zoom += 1.0
+	if zoom != 0.0:
+		_want_dist = clampf(_want_dist * pow(2.2, zoom * dt * key_sens), MIN_DIST, MAX_DIST)
+	return mv
 
 
 func _text_focus() -> bool:

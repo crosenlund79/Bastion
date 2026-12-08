@@ -7,6 +7,10 @@ extends Node
 ## contextual (move / attack / repair / harvest / rally / guard friendly);
 ## Shift queues. Command modes: A attack-move, P patrol, G guard, R repair,
 ## V survey area; build placement with drag for walls and pylons.
+## Keyboard-only test mode (KeyboardMode): the battlefield ignores the mouse;
+## the aim point is the screen centre, F / Q are the primary / secondary
+## buttons there (hold F and move the camera to drag a box or a wall line),
+## Tab / Shift+Tab focus the interface and Esc steps back out of it.
 
 signal selection_changed
 
@@ -21,6 +25,7 @@ var groups := {}                  ## int -> Array of ids
 var mode := ""                    ## "" | amove | patrol | guard | repair | survey | attack | build
 var build_type := ""
 var _press_pos := Vector2.ZERO
+var _press_ground = null          ## keyboard mode: ground point where F went down
 var _pressing := false
 var _dragging := false
 var _line_start := Vector2i(-1, -1)
@@ -92,9 +97,19 @@ func _prune() -> void:
 		set_selection(keep)
 
 
+## Where the player is pointing: the mouse, or the screen centre (the fixed
+## aim point) in keyboard-only test mode.
+func pointer() -> Vector2:
+	if KeyboardMode.enabled:
+		return get_viewport().get_visible_rect().size * 0.5
+	return get_viewport().get_mouse_position()
+
+
 func _process(_dt: float) -> void:
 	_prune()
-	var mp := get_viewport().get_mouse_position()
+	var mp := pointer()
+	if KeyboardMode.enabled and _pressing:
+		_track_key_drag(mp)
 	hover_ground = cam.ground_point(mp)
 	hover_entity = null
 	if not _over_ui(mp):
@@ -107,7 +122,30 @@ func _over_ui(p: Vector2) -> bool:
 	return match_.hud.blocks_point(p)
 
 
+## Keyboard-only test mode: holding F while the camera moves drags a box (or a
+## wall / pylon line) from where F went down to the aim point.
+func _track_key_drag(mp: Vector2) -> void:
+	if _press_ground != null and not cam.is_behind(_press_ground):
+		_press_pos = cam.unproject(_press_ground)
+	if mp.distance_to(_press_pos) > DRAG_PX:
+		_dragging = true
+	box_rect = Rect2(_press_pos, mp - _press_pos).abs() if _dragging and mode != "build" else Rect2()
+
+
+## Keyboard-only test mode: Space pauses even while a button has focus (a
+## focused button would otherwise take Space as "activate").
+func _input(ev: InputEvent) -> void:
+	if not KeyboardMode.enabled or not (ev is InputEventKey) or not ev.pressed or ev.echo:
+		return
+	if ev.keycode == KEY_SPACE and not match_.hud.modal_open() and get_viewport().gui_get_focus_owner() is BaseButton:
+		match_.toggle_pause()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(ev: InputEvent) -> void:
+	if KeyboardMode.enabled and _keyboard_input(ev):
+		get_viewport().set_input_as_handled()
+		return
 	if match_.hud.modal_open():
 		# Only Esc (close) and F1 (help) while a menu or the help is open.
 		if ev is InputEventKey and ev.pressed and not ev.echo:
@@ -132,6 +170,87 @@ func _unhandled_input(ev: InputEvent) -> void:
 				box_rect = Rect2(_press_pos, mm.position - _press_pos).abs()
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		_key(ev)
+
+
+## Keyboard-only test mode. Returns true when the event is consumed: every
+## mouse event on the battlefield (the mode must not depend on the mouse), F /
+## Q as primary / secondary (on the focused interface element, else at the aim
+## point), Tab into the interface, Esc back out of it, [ / ] sensitivity.
+func _keyboard_input(ev: InputEvent) -> bool:
+	if ev is InputEventMouse:
+		return true
+	if not (ev is InputEventKey):
+		return false
+	var k := ev as InputEventKey
+	if k.echo:
+		return k.keycode == KEY_F or k.keycode == KEY_Q
+	var focus := get_viewport().gui_get_focus_owner()
+	match k.keycode:
+		KEY_F:
+			if focus != null:
+				if k.pressed:
+					_accept_focused()
+				return true
+			if match_.hud.modal_open():
+				return true
+			_emulate_button(MOUSE_BUTTON_LEFT, k)
+			return true
+		KEY_Q:
+			if not k.pressed:
+				return true
+			if focus != null:
+				if focus.has_meta("secondary") and not (focus as BaseButton).disabled:
+					(focus.get_meta("secondary") as Callable).call()
+				return true
+			if not match_.hud.modal_open():
+				_emulate_button(MOUSE_BUTTON_RIGHT, k)
+			return true
+		KEY_TAB:
+			if k.pressed and focus == null:
+				match_.hud.focus_first(k.shift_pressed)
+				return true
+			return false
+		KEY_ESCAPE:
+			if k.pressed and focus != null and not match_.hud.modal_open() and mode == "":
+				match_.hud.focus_back()
+				return true
+			return false
+		KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
+			if k.pressed:
+				var step := KeyboardMode.SENS_STEP * (1.0 if k.keycode == KEY_BRACKETRIGHT else -1.0)
+				KeyboardMode.set_sensitivity(KeyboardMode.sensitivity + step)
+				match_.hud.apply_keyboard_mode()
+				match_.hud.message("Keyboard look sensitivity %.2f" % KeyboardMode.sensitivity, "info")
+			return true
+	return false
+
+
+## F / Q stand in for the left / right mouse button at the aim point, so
+## selection, orders and placement keep a single code path.
+func _emulate_button(button: MouseButton, k: InputEventKey) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
+	mb.pressed = k.pressed
+	mb.position = pointer()
+	mb.shift_pressed = k.shift_pressed
+	mb.ctrl_pressed = k.ctrl_pressed
+	if button == MOUSE_BUTTON_LEFT and k.pressed:
+		_press_ground = cam.ground_point(mb.position)
+	if button == MOUSE_BUTTON_LEFT and not k.pressed and not _pressing:
+		return
+	_mouse_button(mb)
+
+
+## F on a focused interface element activates it, like Enter.
+func _accept_focused() -> void:
+	var a := InputEventAction.new()
+	a.action = "ui_accept"
+	a.pressed = true
+	Input.parse_input_event(a)
+	var r := InputEventAction.new()
+	r.action = "ui_accept"
+	r.pressed = false
+	Input.parse_input_event(r)
 
 
 func _mouse_button(mb: InputEventMouseButton) -> void:
@@ -313,6 +432,14 @@ func set_mode(m: String) -> void:
 		return
 	mode = m
 	match_.hud.set_cursor_hint(m)
+	_release_focus()
+
+
+## Keyboard-only test mode: after a command card button starts a targeting
+## mode, the arrows go back to aiming.
+func _release_focus() -> void:
+	if KeyboardMode.enabled and get_viewport().gui_get_focus_owner() != null:
+		get_viewport().gui_release_focus()
 
 
 func cancel_mode() -> void:
@@ -372,6 +499,7 @@ func begin_build(type: String) -> void:
 	build_type = type
 	view.terrain.set_grid(0.35)
 	match_.hud.set_cursor_hint("build")
+	_release_focus()
 
 
 func _update_ghost() -> void:

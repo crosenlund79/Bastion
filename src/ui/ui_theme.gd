@@ -16,6 +16,7 @@ const ORE := Color(0.85, 0.6, 0.35)
 const RARE := Color(0.45, 0.9, 1.0)
 
 static var _theme: Theme
+static var _kb_theme: Theme
 
 
 static func panel(bg: Color = BG, edge: Color = EDGE, border: int = 1, radius: int = 2) -> StyleBoxFlat:
@@ -65,6 +66,28 @@ static func get_theme() -> Theme:
 	t.set_color("default_color", "RichTextLabel", TEXT)
 	_theme = t
 	return t
+
+
+## The same style with a visible focus frame, for keyboard-only test mode (the
+## standard style hides button focus: buttons are clicked, not tabbed to).
+static func get_keyboard_theme() -> Theme:
+	if _kb_theme != null:
+		return _kb_theme
+	var t: Theme = get_theme().duplicate()
+	var f := StyleBoxFlat.new()
+	f.draw_center = false
+	f.border_color = CYAN
+	f.set_border_width_all(2)
+	f.set_corner_radius_all(2)
+	f.set_expand_margin_all(1)
+	t.set_stylebox("focus", "Button", f)
+	_kb_theme = t
+	return t
+
+
+## The theme for the current input profile.
+static func current() -> Theme:
+	return get_keyboard_theme() if KeyboardMode.enabled else get_theme()
 
 
 static func label(text: String, size: int = 14, color: Color = TEXT) -> Label:

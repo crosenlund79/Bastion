@@ -30,6 +30,38 @@ Built on the Vertical Slice 001 code (same branch). Version 0.2.0.
     do not paint them.
   - Spoil piles scale with the deposit's richness, so decline is visible.
 
+## Keyboard-only test mode (0.2.1)
+
+A development and playtesting utility for streamed sessions without mouse capture. The layout is
+in [CONTROLS.md](CONTROLS.md#keyboard-only-test-mode).
+
+- **Setting** (`src/ui/keyboard_mode.gd`, static, no Autoload):
+  - Enabled flag and look sensitivity, persisted in `user://settings.cfg`.
+  - Switched on the title screen or in the Esc menu.
+- **Controller** (`PlayerController`):
+  - `pointer()` returns the screen centre in this mode. Hover, picking, placement and the
+    placement-reason text use it.
+  - F / Q are turned into left / right button events at that point, so selection, orders,
+    box select (hold F while the camera moves) and wall lines share the mouse code path.
+  - Mouse events on the battlefield are ignored.
+  - F / Q on a focused interface element activate it / call its secondary action.
+  - Tab enters the interface, Esc steps back out, [ / ] set the sensitivity.
+- **Camera** (`CameraRig`):
+  - Held arrows pan the aim point, scaled by the sensitivity.
+  - Ctrl+arrows and Page Up / Down rotate and zoom.
+  - No edge pan, and Q does not rotate.
+  - Keys pause while an interface element has focus.
+- **HUD:**
+  - Buttons take keyboard focus only in this mode (the standard profile keeps them
+    unfocusable).
+  - A theme variant draws a cyan focus frame.
+  - Focus survives the periodic rebuilds of the command card and engineering panel.
+  - Menus and panels open focused, and the focused button's tooltip is shown as text.
+  - A fixed marker shows the aim point.
+- **Standard profile unchanged:** with the mode off, all of this is inactive. The existing
+  interface tests pass unchanged.
+- `tools/game_shot.gd` gained `--keyboard` and `--focus=N`.
+
 ## Architecture
 
 The game is split into a **headless, deterministic simulation** and a **presentation layer**
@@ -167,13 +199,27 @@ user can confirm or change them.
 
 ## Test results
 
-Final run for Overnight Build 001 on 2026-12-07: Godot 4.7.2 headless, GUT 9.7.1. The exact
-commands are in `tests/README.md`.
+Final run for the keyboard-only test mode (0.2.1) on 2026-12-08: Godot 4.7.2 headless, GUT
+9.7.1. The exact commands are in `tests/README.md`.
 
 | Suite | Scripts | Tests | Passed | Failed | Asserts | Time |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unit (`tests/unit`) | 16 | 78 | 78 | 0 | 881 | 28 s |
-| Integration (`tests/integration`) | 4 | 17 | 17 | 0 | 90 | 25 s |
+| Unit (`tests/unit`) | 17 | 80 | 80 | 0 | 887 | 30 s |
+| Integration (`tests/integration`) | 5 | 27 | 27 | 0 | 133 | 40 s |
+
+New for the keyboard-only test mode:
+
+- `tests/unit/test_keyboard_mode.gd`: off by default; settings persist; sensitivity clamped.
+- `tests/integration/test_keyboard_mode.gd`, using keys only:
+  - the aim point is the centre and mouse clicks are ignored;
+  - F selects and Q orders at the aim point; hold F and move to box-select; F places a
+    structure;
+  - Tab / Esc / F work the command card; Q removes a queued unit; focus survives rebuilds;
+  - menus and panels open focused and Esc steps back; Space pauses while a button is focused;
+  - held arrows pan, Ctrl+arrows rotate without panning, Page Down zooms;
+  - sensitivity keys work; turning the mode off restores the standard profile.
+
+Overnight Build 001 (2026-12-07): unit 78/78, integration 17/17.
 
 New in Overnight Build 001:
 

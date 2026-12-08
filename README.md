@@ -36,6 +36,9 @@ opens the in-game field manual. Full controls are in [docs/CONTROLS.md](docs/CON
 - **Speed:** + and -.
 - **Overlays:** F2 geology, F3 power, F4 personnel.
 - **Save / load:** F5 quick save, F9 load (also in the Esc menu and on the title screen).
+- **Keyboard-only test mode** (development utility, for streamed sessions without mouse
+  capture): switch it on in the title screen or Esc menu. See
+  [docs/CONTROLS.md](docs/CONTROLS.md#keyboard-only-test-mode).
 - **Engineering:** T.
 
 ## Documentation
