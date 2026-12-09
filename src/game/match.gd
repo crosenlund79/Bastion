@@ -85,6 +85,7 @@ func _setup_presentation() -> void:
 	controller = PlayerController.new()
 	add_child(controller)
 	controller.setup(self)
+	controller.selection_changed.connect(func(): audio.selection(controller.selection))
 	hud.setup(self)
 
 
@@ -146,6 +147,7 @@ func _process(delta: float) -> void:
 			_tick()
 	var alpha := clampf(_acc / Defs.TICK, 0.0, 1.0) if not paused else 1.0
 	view.sync(alpha, delta, cam.zoom_t())
+	audio.update(delta, self)
 	if world.winner >= 0 and not _over:
 		_over = true
 		var won := world.winner == player
