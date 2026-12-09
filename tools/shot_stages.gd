@@ -55,6 +55,24 @@ static func run(m: Match, name: String) -> Vector2:
 			Commands.issue(w, p, {"type": "research", "tech": "aviation"})
 			m.hud.toggle_rare_guide()
 			return SimFixture.base(w, p)
+		"assembly":
+			var pos := run(m, "construction")
+			var f2: SimBuilding = w.army_buildings(p, "factory")[0]
+			return Production.exit_point(w, f2, Defs.MOVE_TRACKED)
+		"construction":
+			SimFixture.build_near(w, p, "power_plant", SimFixture.toward_centre(w, p, -9))
+			SimFixture.build_near(w, p, "power_plant", SimFixture.toward_centre(w, p, -14))
+			var f := SimFixture.build_near(w, p, "factory", SimFixture.toward_centre(w, p, 12))
+			var cs: Array = w.army_units(p, "constructor")
+			for c in cs:
+				c.auto_assist = false
+			var site_t := SimFixture.spot(w, p, "research", f.pos + Vector2(-9, 1))
+			Commands.issue(w, p, {"type": "build", "units": cs.map(func(u): return u.id), "building": "research", "tile": site_t})
+			var helper := w.spawn_unit(p, "constructor", Production.exit_point(w, f, Defs.MOVE_WHEELED) + Vector2(1.5, 0.5))
+			helper.auto_assist = false
+			Commands.issue(w, p, {"type": "assist", "units": [helper.id], "target": f.id})
+			Commands.issue(w, p, {"type": "produce", "building": f.id, "unit": "heavy_tank"})
+			return f.pos + Vector2(-4, 1)
 		"paving":
 			SimFixture.run(w, 1.0)
 			w.armies[p].fog.explored.fill(1)

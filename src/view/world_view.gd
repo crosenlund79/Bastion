@@ -29,6 +29,9 @@ var _ring_mm: MultiMesh
 var _rally_mm: MultiMesh
 var _beam_mm: MultiMesh
 var paving: PavingView
+var _wip := {}                ## factory id -> EntityView of the vehicle being assembled
+var _heat := {}               ## entity id -> smoothed construction work heat (0..1)
+var _workers := {}            ## building id -> constructors working it this tick
 var pave_preview := {}        ## set by the player controller (placement preview)
 var _env: WorldEnvironment
 var sun: DirectionalLight3D
@@ -202,6 +205,9 @@ func _on_fire(ev: Dictionary, alpha: float) -> void:
 func _on_destroyed(ev: Dictionary) -> void:
 	var id: int = ev.id
 	var v: EntityView = views.get(id)
+	if _wip.has(id):
+		_wip[id].queue_free()
+		_wip.erase(id)
 	var seen: bool = reveal_all or ev.army == player or world.armies[player].fog.is_visible(ev.pos)
 	if v == null:
 		return
@@ -261,6 +267,10 @@ func sync(alpha: float, dt: float, cam_zoom: float) -> void:
 	var army: Army = world.armies[player]
 	terrain.update_fog(army.fog, reveal_all)
 	var seen_ids := {}
+	_workers.clear()
+	for u in world.units:
+		if u.alive and u.work_id >= 0:
+			_workers[u.work_id] = int(_workers.get(u.work_id, 0)) + 1
 	for e in world.units:
 		if not e.alive:
 			continue
@@ -387,7 +397,10 @@ func _sync_building(b: SimBuilding, dt: float) -> void:
 	if not vis:
 		return
 	if not b.built:
-		v.set_param("build_h", maxf(0.15, b.progress) * v.model_h)
+		_sync_site(v, b, dt)
+	elif v.constructing:
+		v.set_constructing(false)
+		_heat.erase(b.id)
 	var powered := b.power_eff > 0.05 or not b.consumes_power()
 	v.set_param("glow", 1.0 if powered else 0.1)
 	var dmg := 1.0 - b.hp_frac()
@@ -399,7 +412,90 @@ func _sync_building(b: SimBuilding, dt: float) -> void:
 			effects.smoke_from(v.position + Vector3(0, v.model_h * 0.8, 0), dmg, dt)
 		if powered and b.operating and (b.type == "power_plant" or b.type == "refinery" or b.type == "factory") and zoom_t < 0.8:
 			effects.exhaust(v.position + Vector3(0, v.model_h + 0.2, 0) + v.exhaust_off, dt)
+	_sync_wip(b, v, dt)
 	_set_highlight(v, b)
+
+
+# --- Progressive construction (Operation 002 #012) ----------------------------------
+
+const ROW_B := 1.0 / 8.0     ## building voxel row
+const ROW_U := 1.0 / 16.0    ## unit voxel row
+
+
+## Work heat: rises while work is applied, cools (slowly) when it stops, so
+## the glowing edge and the sparks follow the real progress.
+func _work_heat(id: int, active: bool, dt: float) -> float:
+	var h: float = _heat.get(id, 0.0)
+	h = move_toward(h, 1.0 if active else 0.12, dt * (3.0 if active else 0.5))
+	_heat[id] = h
+	return h
+
+
+## A structure under construction rises row by row from the ground.
+func _sync_site(v: EntityView, b: SimBuilding, dt: float) -> void:
+	v.set_constructing(true)
+	var top := maxf(ROW_B, floorf(b.progress * v.model_h / ROW_B) * ROW_B) + 0.002
+	var active := _workers.has(b.id)
+	var heat := _work_heat(b.id, active, dt)
+	v.set_param("build_origin", Vector4(v.position.x, v.position.y, v.position.z, 0.0))
+	v.set_param("build_axis", Vector4(0, 1, 0, 0))
+	v.set_param("build_h", top)
+	v.set_param("build_cool", 0.55)
+	v.set_param("work_heat", heat)
+	v.set_meta("build_edge", v.position.y + top)
+	if active and zoom_t < 0.8:
+		# Sparks along the active edge: a random point on the footprint rim.
+		var hx := float(b.size.x) * 0.48
+		var hz := float(b.size.y) * 0.48
+		var r := randf() * 4.0
+		var off := Vector2(lerpf(-hx, hx, fmod(r, 1.0)), -hz if r < 1.0 else hz) if r < 2.0 else Vector2(-hx if r < 3.0 else hx, lerpf(-hz, hz, fmod(r, 1.0)))
+		effects.weld_sparks(v.position + Vector3(off.x, top, off.y), dt, 1.4 * _workers[b.id])
+
+
+## The vehicle a production building is making assembles front to back on its
+## exit pad (aircraft on the roof pad), at the real production progress.
+func _sync_wip(b: SimBuilding, v: EntityView, dt: float) -> void:
+	var wv: EntityView = _wip.get(b.id)
+	var t := ""
+	if b.built and v.visible and not b.queue.is_empty() and b.prod_progress > 0.0 and zoom_t < 0.85:
+		t = b.queue[0]
+	if wv != null and wv.type != t:
+		wv.queue_free()
+		_wip.erase(b.id)
+		wv = null
+	if t == "":
+		return
+	if wv == null:
+		wv = EntityView.make_model(t, b.army)
+		wv.set_shadows(false)
+		add_child(wv)
+		wv.model_h = model_height(t)
+		wv.set_constructing(true)
+		_wip[b.id] = wv
+	var air: bool = Defs.UNITS[t].move == Defs.MOVE_AIR
+	var ep := Production.exit_point(world, b, Defs.UNITS[t].move)
+	var dir := ep - b.pos
+	if dir.length() < 0.1:
+		dir = Vector2(0, 1)
+	var f := dir.angle()
+	wv.position = Vector3(ep.x, v.position.y + v.model_h + 0.05, ep.y) if air else Vector3(ep.x, ground_h(ep), ep.y)
+	wv.basis = Basis(Vector3.UP, -f)
+	var ext := wv.x_extent()
+	var fwd := Vector3(cos(f), 0, sin(f))
+	var front := wv.position + fwd * ext.y
+	var length := ext.y - ext.x
+	var shown := maxf(ROW_U, floorf(b.prod_progress * length / ROW_U) * ROW_U)
+	var active := b.stalled == "" and b.operating
+	var heat := _work_heat(-b.id, active, dt)
+	wv.set_param("build_origin", Vector4(front.x, front.y, front.z, 0.0))
+	wv.set_param("build_axis", Vector4(-fwd.x, 0, -fwd.z, 0))
+	wv.set_param("build_h", shown)
+	wv.set_param("build_cool", 0.3)
+	wv.set_param("work_heat", heat)
+	if active and zoom_t < 0.8:
+		var side := Vector3(-fwd.z, 0, fwd.x)
+		var edge := front - fwd * shown + side * randf_range(-0.35, 0.35) + Vector3(0, randf_range(0.05, wv.model_h), 0)
+		effects.weld_sparks(edge, dt, 0.9 + 0.5 * b.assist_n)
 
 
 func _set_highlight(v: EntityView, e: SimEntity) -> void:

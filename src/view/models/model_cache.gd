@@ -13,6 +13,17 @@ static var _cache := {}
 static var _material: ShaderMaterial
 
 
+static var _build_material: ShaderMaterial
+
+
+## Construction variant (progressive reveal, Operation 002 #012).
+static func build_material() -> ShaderMaterial:
+	if _build_material == null:
+		_build_material = ShaderMaterial.new()
+		_build_material.shader = load("res://src/view/shaders/voxel_model_build.gdshader")
+	return _build_material
+
+
 static func material() -> ShaderMaterial:
 	if _material == null:
 		_material = ShaderMaterial.new()

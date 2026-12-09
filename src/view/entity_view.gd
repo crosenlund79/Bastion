@@ -77,6 +77,32 @@ func set_param(name: String, value) -> void:
 		mi.set_instance_shader_parameter(name, value)
 
 
+## Progressive construction look on / off (Operation 002 #012).
+var constructing := false
+
+
+func set_constructing(on: bool) -> void:
+	if on == constructing:
+		return
+	constructing = on
+	for mi in meshes:
+		mi.material_override = ModelCache.build_material() if on else null
+	if not on:
+		set_param("build_h", 1000.0)
+
+
+## Extent of the model along its local X axis (vehicles: rear .. front).
+func x_extent() -> Vector2:
+	var lo := INF
+	var hi := -INF
+	for mi in meshes:
+		var a: AABB = mi.mesh.get_aabb()
+		var off := (mi.get_parent() as Node3D).position if mi.get_parent() != self else Vector3.ZERO
+		lo = minf(lo, a.position.x + off.x)
+		hi = maxf(hi, a.end.x + off.x)
+	return Vector2(lo, hi)
+
+
 func set_shadows(on: bool) -> void:
 	for mi in meshes:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
