@@ -47,4 +47,12 @@ static func run(m: Match, name: String) -> Vector2:
 			m.controller.formation_shape = "line"
 			m.controller.form_preview = Formation.shaped_slots(w, units, (fa + fb) * 0.5, Formation.drag_facing(units, fa, fb), fa.distance_to(fb), "line")
 			return c
+		"rare_guide":
+			w.armies[p].res.rare = 0.0
+			w.armies[p].techs.clear()
+			SimFixture.build_near(w, p, "power_plant", SimFixture.toward_centre(w, p, -9))
+			SimFixture.build_near(w, p, "research", SimFixture.toward_centre(w, p, 10))
+			Commands.issue(w, p, {"type": "research", "tech": "aviation"})
+			m.hud.toggle_rare_guide()
+			return SimFixture.base(w, p)
 	return SimFixture.base(w, p)

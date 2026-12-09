@@ -16,6 +16,11 @@ var _top: Label
 var _top_power: Label
 var _top_pers: Label
 var _top_eng: Label
+var _top_rare: Button
+var _rare_panel: PanelContainer
+var _rare_text: RichTextLabel
+var _rare_sig := ""
+var _survey_tip_shown := false
 var _top_time: Label
 var _power_bar: ProgressBar
 var _notes: VBoxContainer
@@ -67,6 +72,7 @@ func setup(m: Match) -> void:
 	_build_notes()
 	_build_bottom()
 	_build_engineering()
+	_build_rare_guide()
 	_build_objectives()
 	_build_help()
 	_build_menu()
@@ -95,9 +101,16 @@ func _build_top() -> void:
 	h.add_child(title)
 	_top = UiTheme.label("", 15)
 	_top.mouse_filter = Control.MOUSE_FILTER_STOP
-	_top.tooltip_text = ("Ore: common minerals. Pays for structures, vehicles and research. Harvesters bring it to refineries.\n" +
-		"Rare earths: the advanced mineral. Hidden until a survey aircraft finds a deposit; needed by advanced programmes and vehicles.")
+	_top.tooltip_text = "Ore: common minerals. Pays for structures, vehicles and research. Harvesters bring it to refineries."
 	h.add_child(_top)
+	# Rare earths: a button so hovering explains and clicking opens the guide (#006).
+	_top_rare = Button.new()
+	_top_rare.flat = true
+	_top_rare.focus_mode = Control.FOCUS_NONE
+	_focusable(_top_rare)
+	_top_rare.add_theme_font_size_override("font_size", 15)
+	_top_rare.pressed.connect(toggle_rare_guide)
+	h.add_child(_top_rare)
 	var pv := HBoxContainer.new()
 	pv.add_theme_constant_override("separation", 6)
 	_top_power = UiTheme.label("", 15)
@@ -190,6 +203,84 @@ func _build_bottom() -> void:
 	cp.add_child(_cmd_grid)
 
 
+# --- rare-earth guide (Operation 002 #006) ------------------------------------------
+
+func _build_rare_guide() -> void:
+	_rare_panel = PanelContainer.new()
+	_rare_panel.position = Vector2(160, 42)
+	_rare_panel.custom_minimum_size = Vector2(520, 0)
+	_rare_panel.visible = false
+	root.add_child(_rare_panel)
+	var v := VBoxContainer.new()
+	_rare_panel.add_child(v)
+	_rare_text = RichTextLabel.new()
+	_rare_text.bbcode_enabled = true
+	_rare_text.fit_content = true
+	_rare_text.scroll_active = false
+	_rare_text.custom_minimum_size = Vector2(500, 0)
+	_rare_text.add_theme_font_size_override("normal_font_size", 14)
+	_rare_text.add_theme_font_size_override("bold_font_size", 15)
+	v.add_child(_rare_text)
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var geo := Button.new()
+	geo.text = "Geology overlay F2"
+	_focusable(geo)
+	geo.pressed.connect(func(): toggle_overlay("geology"))
+	row.add_child(geo)
+	var eng := Button.new()
+	eng.text = "Engineering T"
+	_focusable(eng)
+	eng.pressed.connect(toggle_research)
+	row.add_child(eng)
+	var close := Button.new()
+	close.text = "Close"
+	_focusable(close)
+	close.pressed.connect(toggle_rare_guide)
+	row.add_child(close)
+
+
+func toggle_rare_guide() -> void:
+	_rare_panel.visible = not _rare_panel.visible
+	_rare_sig = ""
+	_refresh_rare_guide()
+
+
+func rare_guide_open() -> bool:
+	return _rare_panel.visible
+
+
+func _refresh_rare_guide() -> void:
+	var w := match_.world
+	var pl := match_.player
+	var steps := RareEarthGuide.steps(w, pl)
+	var sig := ""
+	for st in steps:
+		sig += "%s%s|" % [st.done, st.hint]
+	if sig == _rare_sig:
+		return
+	_rare_sig = sig
+	_top_rare.tooltip_text = RareEarthGuide.summary(w, pl)
+	var done_all := RareEarthGuide.next_step(w, pl).is_empty()
+	_top_rare.add_theme_color_override("font_color", UiTheme.GOOD if done_all else UiTheme.CYAN)
+	var t := "[b][color=#%s]Rare earths — how to obtain them[/color][/b]\n" % _hex(UiTheme.AMBER)
+	t += "[color=#9a9580]The advanced mineral. Needed by Composite Armour and later programmes, Heavy Tanks, Mechs and Gunships. Deposits are hidden until a survey aircraft finds them.[/color]\n\n"
+	var first := true
+	var i := 1
+	for st in steps:
+		if st.done:
+			t += "[color=#%s]✔ %d. %s[/color]\n" % [_hex(UiTheme.GOOD), i, st.label]
+		elif first:
+			t += "[color=#%s]▶ %d. %s[/color]\n     %s\n" % [_hex(UiTheme.AMBER), i, st.label, st.hint]
+			first = false
+		else:
+			t += "[color=#8a8578]✘ %d. %s[/color]\n" % [i, st.label]
+		i += 1
+	if done_all:
+		t += "\n[color=#%s]The chain is complete. Keep the rare-earth deposit and its harvest route defended.[/color]" % _hex(UiTheme.GOOD)
+	_rare_text.text = t
+
+
 func _build_engineering() -> void:
 	_eng_panel = PanelContainer.new()
 	_eng_panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
@@ -266,7 +357,7 @@ func blocks_point(p: Vector2) -> bool:
 	var h := root.get_viewport_rect().size.y
 	if p.y < 36 or p.y > h - 230:
 		return true
-	for c in [_eng_panel, _menu, _end, _obj_panel, _help]:
+	for c in [_eng_panel, _menu, _end, _obj_panel, _help, _rare_panel]:
 		if c.visible and c.get_global_rect().has_point(p):
 			return true
 	return false
@@ -338,6 +429,12 @@ func handle_event(ev: Dictionary) -> void:
 		"discovered":
 			if ev.army == pl:
 				_overlay_t = 0.0
+		"produced":
+			# First survey aircraft: point at the geology overlay once (#006).
+			var u := match_.world.get_entity(int(ev.id)) as SimUnit
+			if u != null and u.army == pl and u.type == "survey" and not _survey_tip_shown:
+				_survey_tip_shown = true
+				message("Survey aircraft airborne: it sweeps for hidden deposits by itself. Press F2 for the geology overlay — warmer readings lead to rare earths.", "discovery", u.pos)
 
 
 # --- per-frame ----------------------------------------------------------------------------------
@@ -378,7 +475,9 @@ func _process(dt: float) -> void:
 func _refresh_top() -> void:
 	var w := match_.world
 	var a: Army = w.armies[match_.player]
-	_top.text = "ORE %d    RARE EARTHS %d" % [int(a.res.ore), int(a.res.rare)]
+	_top.text = "ORE %d" % int(a.res.ore)
+	_top_rare.text = "RARE EARTHS %d ⓘ" % int(a.res.rare)
+	_refresh_rare_guide()
 	var surplus := a.power_gen - a.power_use
 	_top_power.text = "POWER %d / %d MW" % [int(a.power_use), int(a.power_gen)]
 	_top_power.add_theme_color_override("font_color", UiTheme.GOOD if surplus >= 0 else UiTheme.BAD)
@@ -522,6 +621,7 @@ func _describe(e: SimEntity) -> String:
 				s += "Automatic: nearest suitable deposit (#%d, richness %d%%) — right click a deposit to assign\n" % [d.id, int(d.richness() * 100)]
 		if u.type == "survey":
 			s += "Auto-survey: %s   Scan radius %.0f\n" % ["on" if u.auto_survey else "off", Survey.scan_radius(w.armies[u.army])]
+			s += "[color=#%s]Finds hidden rare-earth deposits. Auto-survey sweeps the least-known regions by itself; V surveys a chosen area. Press F2 (geology overlay): warmer readings mean a deposit is near. Escort it — it is unarmed.[/color]\n" % _hex(UiTheme.CYAN)
 		var o := u.current_order()
 		if o.get("t", "") == "assist":
 			var fb := w.get_entity(int(o.id)) as SimBuilding
@@ -617,6 +717,7 @@ func _refresh_commands() -> void:
 				func(): match_.issue({"type": "harvest_auto", "units": ctl.selected_ids_of(ctl.selected_units())})])
 		if survey:
 			cmds.append(["Survey V", "", "Survey a 40×40 area for mineral signatures.", true, func(): ctl.set_mode("survey")])
+			cmds.append(["Geology F2", "", "Geology overlay: survey readings. Warmer areas lead to hidden rare-earth deposits.", true, func(): toggle_overlay("geology")])
 			var on := false
 			for u in units:
 				on = on or u.auto_survey
@@ -642,6 +743,9 @@ func _refresh_commands() -> void:
 			var tip := "%s\n%s\nCost: %s   Build time %ds" % [d.name, d.role, UiTheme.fmt_cost(d.cost), int(d.time)]
 			if why != "":
 				tip += "\n" + why
+			var rh := RareEarthGuide.shortage_hint(w, pl, float(d.cost.rare))
+			if rh != "":
+				tip += "\n" + rh
 			tip += "\nLeft click: queue   Right click: remove"
 			var tt: String = t
 			var bid := b.id
@@ -722,7 +826,9 @@ func toggle_research() -> void:
 
 
 func _refresh_engineering() -> void:
-	var a: Army = match_.world.armies[match_.player]
+	var w := match_.world
+	var pl := match_.player
+	var a: Army = w.armies[pl]
 	var rate := Research.rate(match_.world, a)
 	var rows: Array = []
 	for t in Defs.TECH_ORDER:
@@ -733,7 +839,7 @@ func _refresh_engineering() -> void:
 			status = "COMPLETE"
 		elif a.research_queue.has(t):
 			var i := a.research_queue.find(t)
-			status = "IN PROGRESS %d%%" % int(a.research_progress / d.time * 100.0) if i == 0 else "QUEUED #%d" % (i + 1)
+			status = "IN PROGRESS %d%%" % int(a.research_progress * 100.0) if i == 0 else "QUEUED #%d" % (i + 1)
 			enabled = true
 		elif Research.available(a, t):
 			status = "AVAILABLE"
@@ -744,6 +850,8 @@ func _refresh_engineering() -> void:
 				if not a.has_tech(r):
 					req.append(Defs.TECHS[r].name)
 			status = "Requires " + ", ".join(req)
+		if not a.has_tech(t) and float(d.cost.rare) > float(a.res.rare) and not RareEarthGuide.next_step(w, pl).is_empty():
+			status += " · needs rare earths ⓘ"
 		rows.append([t, d, status, enabled])
 	var sig := "%d|" % int(rate * 10)
 	for r in rows:
@@ -762,6 +870,12 @@ func _refresh_engineering() -> void:
 	_eng_list.add_child(UiTheme.label(head, 13, UiTheme.AMBER if rate > 0 else UiTheme.BAD))
 	if a.research_stalled != "":
 		_eng_list.add_child(UiTheme.label("Stalled: " + a.research_stalled, 13, UiTheme.BAD))
+		if a.research_stalled.contains("rare"):
+			var gb := Button.new()
+			gb.text = "How do I get rare earths?"
+			_focusable(gb)
+			gb.pressed.connect(toggle_rare_guide)
+			_eng_list.add_child(gb)
 	for r in rows:
 		var t: String = r[0]
 		var d: Dictionary = r[1]
@@ -776,6 +890,9 @@ func _refresh_engineering() -> void:
 		if a.has_tech(t):
 			bt.add_theme_color_override("font_disabled_color", UiTheme.GOOD)
 		bt.tooltip_text = "Click to %s." % ("cancel (materials spent are lost)" if queued else "queue this programme")
+		var rh := RareEarthGuide.shortage_hint(w, pl, float(d.cost.rare)) if not a.has_tech(t) else ""
+		if rh != "":
+			bt.tooltip_text += "\n" + rh
 		bt.pressed.connect(func():
 			if queued:
 				match_.issue({"type": "cancel_research", "tech": t})
