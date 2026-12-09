@@ -255,7 +255,7 @@ const DEPOSIT_FLOOR := 0.3
 const DEPOSIT_SCALE := {"ore": 9000.0, "rare": 1800.0}
 const HARVEST_RATE := {"ore": 26.0, "rare": 5.0}     ## per second at full richness
 const UNLOAD_RATE := {"ore": 90.0, "rare": 15.0}     ## per second at a refinery
-const HARVEST_CROWD_PENALTY := 4.0
+const HARVEST_CROWD_PENALTY := 4.0   ## tiles of extra distance per harvester beyond half a deposit's slots
 ## Factory assistance (Operation 002 #002): each constructor assisting a
 ## production building adds this fraction of the building's base production
 ## speed. Materials drain at the same higher rate; the total cost of a unit is
@@ -273,7 +273,7 @@ const PAVE_MAX_TILES := 3000      ## largest single blueprint
 ## the army holds more than AUTO_ASSIST_RESERVE (they drop auto work below
 ## half of it), so automation never drains the economy.
 const AUTO_ASSIST_RANGE := 36.0
-const AUTO_ASSIST_RESERVE := {"ore": 400.0}   ## tiles of extra distance per harvester beyond half a deposit's slots
+const AUTO_ASSIST_RESERVE := {"ore": 400.0}
 
 const START_RESOURCES := {"ore": 4000.0, "rare": 0.0}
 

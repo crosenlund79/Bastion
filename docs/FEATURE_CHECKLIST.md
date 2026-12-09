@@ -1,6 +1,7 @@
-# Bastion — Feature checklist (Overnight Build 001)
+# Bastion — Feature checklist (version 0.3.0)
 
-Status against the Overnight Build 001 brief, as of 2026-12-07.
+Status against the Overnight Build 001 brief (2026-12-07) and the Operation 002 brief
+(2026-12-09; see [Operation 002](#operation-002-industrial-foundations)).
 
 - ✅ implemented and covered by automated tests or render checks;
 - ◐ partly implemented (what is missing is stated);
@@ -122,6 +123,26 @@ still outstanding (see [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.
 | Difficulty settings | ☐ | Not requested; in BACKLOG |
 | Multiple named save slots, autosave | ☐ | One slot only |
 
+## Operation 002: Industrial Foundations
+
+| # | Feature | Status | Notes and tests |
+| --- | --- | --- | --- |
+| 001 | Multiple harvesters per deposit | ✅ | Extraction slots spread over the pit; refinery queueing; `test_harvesting.gd` |
+| 002 | Factory assistance by constructors | ✅ | +50 % base speed per helper, unchanged total cost, beams and panel text; `test_production.gd` |
+| 003 | Z same-type selection | ✅ | Across the map; Shift+Z adds; `test_player_interface.gd` |
+| 004 | Drag formations with preview, N to cycle | ✅ | Line, Column, Wedge, Block; terrain-aware slots; `test_formation.gd`, `test_player_interface.gd` |
+| 005 | Persistent harvester assignments | ✅ | Survive unloading and danger withdrawal; Auto-harvest clears; `test_harvesting.gd` |
+| 006 | Rare-earth acquisition guidance | ✅ | Counter tooltip, guide panel, contextual hints; `test_rare_earth_guide.gd` |
+| 007 | Audio pass and ElevenLabs manifest | ◐ | Procedural loops, voice limits, zoom mix; `test_game_audio.gd`, `test_audio_mix.gd`. **Not yet listened to**; no paid sounds generated ([AUDIO_MANIFEST.md](AUDIO_MANIFEST.md)) |
+| 008 | Moderate voxel detail increase | ✅ | Near-LOD models at twice the resolution; before/after screenshots and [PERFORMANCE.md](PERFORMANCE.md); `test_voxel_refine.gd` |
+| 009 | X stance cycling | ✅ | `test_player_interface.gd` |
+| 010 | Paving (area, road, outline, fill) | ✅ | Blueprints with cost and time preview; 1.35× speed; saved; `test_paving.gd` |
+| 011 | Auto Assist with a reserve policy | ✅ | 36-tile range, 400-ore reserve, manual orders win; `test_paving.gd` |
+| 012 | Progressive voxel construction | ✅ | Structures and produced vehicles; render checks in `docs/screenshots/op002/` |
+| 013–015 | Underground infrastructure, anti-artillery, escalating warfare | ☐ | Documented only, by design: [ROADMAP.md](ROADMAP.md) |
+| — | Keyboard-only mode updated | ✅ | Z, X, N, Q-held formations, B and F paving; `tests/integration/test_keyboard_mode.gd` |
+| — | Save compatibility | ✅ | 0.2.x saves load in 0.3.0; not the reverse |
+
 ## Delivery
 
 | Item | Status | Notes |
@@ -130,7 +151,9 @@ still outstanding (see [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.
 | Screenshots at close, intermediate and strategic zoom | ✅ | `docs/screenshots/` |
 | Performance benchmarks at increasing unit counts | ✅ | [PERFORMANCE.md](PERFORMANCE.md); **no eight-army claim** |
 | Updated project brief and roadmap | ✅ | [PROJECT_BRIEF.md](PROJECT_BRIEF.md), [ROADMAP.md](ROADMAP.md) |
-| Known issues and morning playtest checklist | ✅ | [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.md) |
+| Known issues and playtest checklist (numbered 001–015) | ✅ | [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.md) |
+| Operation 002 screenshots | ✅ | `docs/screenshots/op002/`: paving, formations, voxel detail, construction |
+| Performance comparison with 0.2.1 | ✅ | [PERFORMANCE.md](PERFORMANCE.md#operation-002-comparison-with-the-previous-build-021) |
 
 ## Future directions (documented only)
 

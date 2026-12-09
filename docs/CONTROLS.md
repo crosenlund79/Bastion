@@ -1,4 +1,4 @@
-# Bastion — Controls (Overnight Build 001)
+# Bastion — Controls (Operation 002, version 0.3.0)
 
 Press **F1** in game for the same reference (the field manual), and follow the objectives panel
 (top right) for a guided first match.
@@ -35,11 +35,13 @@ Right click is contextual:
 | Target | Order |
 | --- | --- |
 | Ground | Move. A group forms a block facing the direction of travel (armour in front, artillery and AA behind) and travels at the speed of its slowest member |
+| Ground, **right drag** | Move in formation: the drag draws the front line (its width and facing). A live preview shows every unit's slot; units turn to face the drag direction on arrival |
 | Enemy | Attack |
 | Own unfinished structure (constructors) | Resume construction |
 | Own damaged structure (constructors) | Repair |
 | Own unit | Guard it |
-| Known mineral deposit (harvesters) | Harvest there |
+| Known mineral deposit (harvesters) | **Assign** them to it: they keep returning there after unloading and after withdrawing from danger. **Auto-harvest** on the card clears the assignment |
+| Own factory or aircraft plant (constructors) | **Assist** production: each constructor adds 50 % of the base speed; materials drain faster, the total cost is unchanged |
 | Ground, with a production structure selected | Set rally point |
 
 Hold **Shift** with any order to queue it after the current orders (waypoints).
@@ -55,6 +57,8 @@ Hold **Shift** with any order to queue it after the current orders (waypoints).
 | H | Hold position |
 | Z | Select every unit of the selected type(s) across the battlefield (Shift+Z adds) |
 | X | Cycle stance: aggressive → defensive → hold fire (all selected units; hold position H stays separate) |
+| N | Cycle the drag formation: line → column → wedge → block (also a card button) |
+| B | Paving mode (constructors); press again to switch tool: Area → Road → Outline |
 
 The command card (bottom right) shows the same orders as buttons, plus construction
 (constructors) and production queues (factories). Right click a queued item to cancel it.
@@ -65,6 +69,41 @@ Select a constructor, pick a structure from the command card, then click to plac
 The ghost is green where placement is legal and red otherwise; the reason is shown under the
 cursor (for example "Industry must be inside the heartland", "Unexplored ground", "Ground not level"). Walls and pylons can be
 dragged as a line. Shift keeps the placement mode for several structures.
+
+## Paving and Auto Assist (constructors)
+
+Press **B** (or the **Pave** card button) with constructors selected. The ground grid appears and
+a hint above the bottom panel names the tool.
+
+| Tool | How |
+| --- | --- |
+| Area | Drag a rectangle; a click paves one tile |
+| Road | Click points; a three-tile-wide road follows them. **Enter** finishes |
+| Outline | Click corners. Clicking the first corner closes the outline and offers **Fill Area** or **Outline only**; Enter finishes an open outline |
+
+- **Preview:** valid tiles are green, blocked tiles (structures, deposits, impassable terrain,
+  unexplored ground) red, with the tile count, total ore cost and estimated time.
+- **Committing:** the whole shape becomes one blueprint. The selected constructors (and Auto
+  Assist helpers) lay it tile by tile; the cost is paid per tile.
+- **Leaving:** right click or Esc leaves paving mode.
+- **Effect:** paved ground lets ground vehicles drive faster.
+
+**Auto Assist** is a per-constructor toggle on the command card (on by default):
+- **What it does:** an idle constructor joins, within reach, unfinished construction first,
+  then paving blueprints, then producing factories.
+- **Reserve:** it only joins while ore is above the reserve (400) and drops automatic work below
+  half of it.
+- **Manual orders** always replace automatic work. Off: the constructor only follows your
+  orders.
+
+## Resources and guidance
+
+- **RARE EARTHS counter (top bar):**
+  - Hover it for the acquisition chain, with completed steps ticked.
+  - Click it for the guide panel: Research Institute → Aviation Engineering → Aircraft Plant →
+    Geological Survey Aircraft → discover a deposit → harvest.
+- **Geology** (F2, also a card button on survey aircraft) shows known deposits and the survey
+  readings.
 
 ## Game
 
@@ -121,10 +160,13 @@ example a cloud PC streamed in a browser). It is not an alternative control sche
 | Shift + F | Add to / remove from the selection |
 | Ctrl + F, or double-tap F | Select every unit of that type on screen |
 | Hold F, move the camera, release | Box select from where F went down to the aim point |
-| Q | Contextual order: move / attack / repair / harvest / guard / rally (right click) |
+| Q | Contextual order: move / attack / repair / harvest / assist / guard / rally (right click) |
+| Hold Q, move the camera, release | Formation move: the front line runs from where Q went down to the aim point (preview shown); N cycles the shape |
 | Shift + Q | Queue the order |
 | A, P, G, R, V then F | Attack-move, patrol, guard, repair, survey at the aim point (Q cancels) |
 | Construction: pick a structure on the card, aim, F | Place it (Shift + F keeps placing; hold F and move for wall / pylon lines; Q or Esc cancels) |
+| Paving: B, aim, F | Area: hold F and move for a rectangle. Road / outline: F places each point, Enter finishes. Q or Esc leaves |
+| Z, X, N | Same as the standard profile (select type, cycle stance, cycle formation) |
 
 ### Interface
 

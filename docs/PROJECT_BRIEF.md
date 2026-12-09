@@ -4,8 +4,8 @@ This file **records** decisions and approvals; it never grants them. Only the us
 
 ## Game decisions (user-confirmed only)
 
-Recorded from the user's Vertical Slice 001 and Overnight Build 001 requests (2026-12-07). The
-requests are described in [DESIGN.md](DESIGN.md) (implemented game) and
+Recorded from the user's Vertical Slice 001 and Overnight Build 001 requests (2026-12-07) and
+the Operation 002 request (2026-12-09). The requests are described in [DESIGN.md](DESIGN.md) (implemented game) and
 [ROADMAP.md](ROADMAP.md) (future directions: documented only).
 
 - **Game title:** Bastion
@@ -35,6 +35,9 @@ requests are described in [DESIGN.md](DESIGN.md) (implemented game) and
   - **Units:** constructor, harvester, light tank, heavy tank, mech, artillery, mobile AA, survey
     aircraft, fighter, gunship.
   - **RTS controls:** as listed in DESIGN.md and CONTROLS.md.
+  - **Operation 002 (2026-12-09):** shared deposits, persistent harvester assignments, factory
+    assistance, Auto Assist with a reserve, paving, drag formations, Z and X shortcuts,
+    rare-earth guidance, progressive construction, finer close-up voxels and an audio pass.
   - **Development utility:** a keyboard-only test mode (persisted setting; layout in
     CONTROLS.md).
   - **Personnel:** pool, staffing, passive XP, casualties, replenishment, expertise lost on
@@ -68,44 +71,59 @@ requests are described in [DESIGN.md](DESIGN.md) (implemented game) and
 
 ## Current approved development objective
 
-**Status:** Keyboard-only Test Mode, approved by the user in conversation on 2026-12-08. Delivered
-on branch `claude/cool-newton-syqcly` (version 0.2.1). A later task needs fresh approval. The
-previous objective, Overnight Build 001 (2026-12-07), was delivered on the same branch.
+**Status:** Operation 002 "Industrial Foundations", requested by the user in conversation on
+2026-12-09 and worked through autonomously at their instruction. Delivered on branch
+`claude/cool-newton-syqcly` (version 0.3.0). A later task needs fresh approval. Earlier
+objectives on the same branch: Keyboard-only Test Mode (0.2.1, 2026-12-08) and Overnight Build
+001 (2026-12-07).
 
-- **User approval (reference / summary):** "Implement a separate Keyboard-only Test Mode":
-  - a development and playtesting utility for Shadow PC in a browser, where the mouse cannot
-    be captured;
-  - lightweight; not a commercial alternative control scheme or an accessibility initiative.
-- **Objective (one by default):** a persistent, selectable keyboard-only test mode.
-- **In scope:**
-  - A setting in the game's settings (title screen and Esc menu), persisted, with adjustable
-    keyboard look sensitivity.
-  - Arrow keys replace relative mouse movement for camera rotation and directional aiming;
-    holding them moves smoothly and continuously.
-  - F and Q replace the primary and secondary mouse actions; Tab / Shift+Tab navigate the
-    interface, Enter activates, Escape goes back or pauses.
-  - Every relevant interaction, menu and interface usable without a mouse or controller.
-  - No virtual cursor; no dependency on mouse position, capture or clicks while the mode is
-    on.
-  - Existing standard controls and keyboard bindings kept; conflicts resolved sensibly.
-  - The keyboard layout documented and included in the next playable build.
-- **Out of scope:** unrelated changes; a player-facing control scheme.
-- **Interpretation for this RTS** (recorded so it can be reviewed):
-  - **Aim point:** the fixed screen centre, moved with the camera; a marker, not a cursor.
-  - **WASD:** keeps its existing roles (A attack-move, S stop); Bastion has no WASD movement.
-  - **Q:** is the secondary action in this mode, so camera rotation moves to Ctrl+Left/Right
-    (E still rotates).
-- **Done when:**
-  - The mode works through the real game scene with keys only.
-  - The standard profile is unchanged.
-  - Tests pass.
-  - The layout is documented in CONTROLS.md.
-  - The build is pushed.
+- **User approval (reference / summary):** "BASTION — Operation 002: Industrial Foundations":
+  make Bastion more satisfying to build, command, watch and listen to.
+- **Objectives (numbered as in the request):**
+  - **Implement 001–012:**
+    - 001 multiple harvesters per deposit;
+    - 002 factory assistance by constructors;
+    - 003 Z same-type selection;
+    - 004 drag formations with a preview and N to cycle;
+    - 005 persistent harvester assignments;
+    - 006 rare-earth acquisition guidance;
+    - 007 an audio pass with a prioritised ElevenLabs manifest;
+    - 008 a moderate voxel detail increase;
+    - 009 X stance cycling;
+    - 010 paving;
+    - 011 Auto Assist with a reserve policy;
+    - 012 progressive voxel construction.
+  - **Document only:** 013–015 (underground hardened infrastructure, anti-artillery defence,
+    escalating warfare modes) go in the roadmap. Timed play must not replace conquest or add
+    mandatory time pressure.
+- **Constraints recorded from the request:**
+  - Preserve save/load and document incompatibilities.
+  - Preserve and update the keyboard-only test mode.
+  - No paid external service credits without approval (ElevenLabs and Suno not used).
+  - No eight-army claim without evidence.
+  - Reference repositories are read-only.
+- **Deliverables:**
+  - a playable Windows build;
+  - updated controls and field manual;
+  - screenshots of paving, formations, voxel detail and progressive construction;
+  - a performance comparison with the previous build;
+  - updated design docs and roadmap;
+  - a numbered implementation report and playtest checklist;
+  - known issues.
+- **Where delivered:**
+  - [IMPLEMENTATION_REPORT.md](IMPLEMENTATION_REPORT.md#operation-002-industrial-foundations-030)
+  - [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.md)
+  - [PERFORMANCE.md](PERFORMANCE.md)
+  - [CONTROLS.md](CONTROLS.md)
+  - [ROADMAP.md](ROADMAP.md)
+  - [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md)
+  - `docs/screenshots/op002/`
 - **Relevant tests:**
-  - `tests/unit/test_keyboard_mode.gd`;
-  - `tests/integration/test_keyboard_mode.gd`;
-  - `tests/integration/test_player_interface.gd` (standard profile);
-  - `tests/MANUAL_CHECKS.md` (keyboard-only section).
+  - the full unit and integration suites (`tests/README.md`);
+  - in particular `test_harvesting.gd`, `test_production.gd`, `test_formation.gd`,
+    `test_paving.gd`, `test_rare_earth_guide.gd`, `test_voxel_refine.gd`,
+    `test_game_audio.gd`, `test_audio_mix.gd`, `test_player_interface.gd` and
+    `test_keyboard_mode.gd`.
 
 ## Proposals awaiting user approval
 

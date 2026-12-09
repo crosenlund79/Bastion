@@ -1,9 +1,213 @@
-# Bastion — implementation report (Vertical Slice 001 + Overnight Build 001)
+# Bastion — implementation report (Vertical Slice 001, Overnight Build 001, Operation 002)
 
 Branch `claude/cool-newton-syqcly`. Engine: Godot 4.7.2-stable. Tests: GUT 9.7.1.
 For what the game contains, see [DESIGN.md](DESIGN.md); for performance, see
 [PERFORMANCE.md](PERFORMANCE.md); for status against the brief, see
 [FEATURE_CHECKLIST.md](FEATURE_CHECKLIST.md).
+
+## Operation 002: Industrial Foundations (0.3.0)
+
+Built on 0.2.1 on the same branch, with the observation numbers from the brief.
+- **Scope:** items 001–012 are implemented; 013–015 are documented only, in
+  [ROADMAP.md](ROADMAP.md#operation-002-observations-013015-design-exploration-not-this-milestone).
+- **Playtest:** see [KNOWN_ISSUES_AND_PLAYTEST.md](KNOWN_ISSUES_AND_PLAYTEST.md).
+- **Performance:** see [PERFORMANCE.md](PERFORMANCE.md#operation-002-comparison-with-the-previous-build-021).
+- **Screenshots:** in `docs/screenshots/op002/`.
+
+### 001 — Multiple harvesters (`src/economy/harvesting.gd`)
+
+- **Spreading out:** each deposit has extraction slots spread over the pit
+  (`Harvesting.slot_pos`), so harvesters work side by side instead of queueing for one spot.
+- **Refineries:** a busy refinery queues harvesters at staggered waiting points; there is no
+  hard blocking and no cap on harvesters per deposit.
+- **Deposit choice:** reachability is cached, and a crowding penalty spreads unassigned
+  harvesters over nearby deposits.
+
+### 002 — Factory assistance (`src/economy/production.gd`, `src/orders/unit_control.gd`)
+
+- **Order:** the `assist` order and command. Right click a factory or aircraft plant with
+  constructors selected.
+- **Speed:** each constructor in reach adds `Defs.FACTORY_ASSIST_RATE` (0.5) of the base speed.
+  `Defs.FACTORY_ASSIST_MAX` caps helpers (0 = no cap).
+- **Cost:** materials are drawn per unit of progress, so the drain rises with speed while the
+  total cost stays the same.
+- **When it stops:** no help while the factory is idle or stalled. A damaged factory is
+  repaired first.
+- **Visuals:**
+  - dashed links in the overlay;
+  - welding beams and sparks from each helper;
+  - selection panel text: "Assisted by N constructors — production speed ×…".
+- **Also fixed:** the factory production percentage in the selection panel.
+
+### 003 — Same-type selection
+
+- **Z** selects every own unit of the selected type(s) across the map. Mixed selections include
+  each type; Shift+Z adds to the selection.
+- **Shortcut conflict resolved:** Z had no other binding, and B moved from a stance key to
+  paving (see 009, 010).
+- **Also updated:** the "Select type Z" card button, CONTROLS.md, the F1 field manual and the
+  keyboard-only mode.
+
+### 004 — Formation movement (`src/orders/formation.gd`)
+
+- **Drag:** a right drag defines the front line, its width and facing. Line, Column, Wedge and
+  Block lay units out in rows, with front-line types forward.
+- **Preview:** every slot, the front line, a facing arrow and the shape name.
+- **Terrain:** slots snap to distinct open tiles (terrain, structures, narrow passages). Units
+  move individually to their slots and turn to face on arrival, so there is no rigid block that
+  can deadlock.
+- **Shape:** N or the card button cycles it. A plain right click keeps the automatic group
+  formation.
+- **Keyboard-only mode:** hold Q and move the aim point.
+
+### 005 — Persistent harvester assignments
+
+- **Unassigned harvesters** take the nearest known, reachable deposit.
+- **Manual assignments:** right clicking a deposit assigns the harvester persistently. It
+  returns there after unloading, is not moved to richer deposits, and keeps the assignment
+  through danger withdrawal (a temporary avoidance timer only).
+- **Clearing:** the **Auto-harvest** card command clears the assignment.
+- **Display:** the selection panel shows the assigned deposit (and "paused" while avoiding
+  danger), and a dashed overlay link joins the harvester to it.
+
+### 006 — Resource acquisition guidance (`src/ui/rare_earth_guide.gd`)
+
+- **Counter:** the RARE EARTHS counter is a button.
+  - Hover: the chain with ticks for completed steps, plus the next action.
+  - Click: the guide panel (Research Institute → Aviation Engineering → Aircraft Plant →
+    Geological Survey Aircraft → discover → harvest).
+- **Contextual hints:** programmes and vehicles that need rare earths the player lacks point to
+  the next missing step. Research stalled for rare earths offers the guide.
+- **Survey aircraft:** clearer panel text, a Geology F2 card button, and a one-time tip when the
+  first one is produced.
+- **Also fixed:** the research progress percentage.
+
+### 007 — Audio (`src/audio/game_audio.gd`, `tools/gen_audio.py`, [AUDIO_MANIFEST.md](AUDIO_MANIFEST.md))
+
+- **New procedural sounds (numpy, no samples, no paid services):**
+  - loops for tracked and wheeled engines (diesel firing, rumble, track clank), mech footfalls,
+    gunship rotor, jet, turboprop, factory, refinery, power plant, harvester digging and
+    construction welding;
+  - heavier guns and explosions with debris and desert slap-back;
+  - an armour-impact clang;
+  - selection and unit-ready feedback;
+  - gusting desert wind.
+  All replaceable through `custom/audio/`.
+- **Mix:**
+  - **Voice limits:** each one-shot sound has a limit (`VOICE_LIMIT`). A new sound takes over
+    the farthest voice of its kind, or of a less important kind (`PRIORITY`), or is skipped.
+  - **Loops:** 10 emitters go to the loudest nearby engines, machines and work sites (at most 2
+    per sound). Emitters are kept on their sources (hysteresis), start at random loop offsets,
+    and a crowd raises its level instead of adding voices.
+  - **Listener:** sits above the camera's focus point, oriented like the camera.
+  - **Strategic zoom:** machinery fades, and the World bus is lowered and low-passed (18 kHz →
+    1.8 kHz) while the wind rises.
+  - **Repetition:** pitch and level vary per shot; acknowledgements and selection chirps are
+    throttled; the selection chirp plays only when units are added.
+- **ElevenLabs:** a prioritised manifest of 28 replacement prompts. No credits were spent.
+
+### 008 — Voxel detail (`src/view/voxel/voxel_refine.gd`, `src/view/models/model_cache.gd`)
+
+- **Refinement:** every unit and structure gets a near-LOD model at twice the voxel resolution,
+  derived procedurally from the existing model. So silhouettes, colours and the voxel identity
+  are unchanged, and future model edits carry over automatically.
+- **Added detail:**
+  - bevelled convex edges on thick bodies, which soften the stepped hull slopes (thin parts,
+    lamps and glass are untouched);
+  - track and tyre treads, and link shading;
+  - panel seams on painted and clad surfaces;
+  - fine material variation and dust on lower hulls.
+- **Bevel lines:** the mesher keeps bevel lines on the original voxel grid, so both LODs shade
+  alike.
+- **Caching and batching:**
+  - Meshes stay shared per type (`ModelCache`).
+  - Refined meshes are built on worker threads (about 3 s of work) and swapped per entity by
+    camera distance, with hysteresis.
+  - No extra nodes and no extra draw calls; the strategic view is unchanged.
+- **Before / after:**
+  - `voxel_detail_before.png`, `voxel_detail_after.png`;
+  - `voxel_detail_heavy_tank_before_after.png`;
+  - `tools/model_sheet.gd --detail=1` renders the refined models.
+
+### 009 — Stance cycling
+
+- **X** cycles Aggressive → Defensive → Hold fire for all selected units, starting from the
+  selection's most common stance.
+- **Card:** one button shows the active stance. Hold position (H) stays separate.
+- **Old shortcuts:** the separate stance keys are gone.
+
+### 010 — Ground preparation and paving (`src/economy/paving.gd`, `src/view/paving_view.gd`)
+
+- **Tools:** B, or the card button. Area (drag; a click paves one tile), Road (a three-tile
+  corridor through clicked points; Enter finishes), Outline (corners). A closed outline is
+  recognised and offers **Fill Area** or outline only.
+- **Preview:** valid and blocked tiles, with the tile count, total cost and estimated time.
+- **Committing:** the whole shape becomes one blueprint (`world.pave_jobs`). Constructors lay it
+  tile by tile, paying per tile (`Defs.PAVE_COST`).
+- **Respects:** terrain, structures, deposits and exploration.
+- **Effect:**
+  - Paved tiles give ground vehicles `Defs.PAVE_SPEED_MULT` (1.35×, configurable) and a lower
+    path cost.
+  - Paving is never required for building.
+- **Visuals:** concrete slabs follow the voxel terrain, glow light blue when laid and cool down;
+  loose rocks are cleared.
+- **Saves:** paving is saved; older saves load without it.
+
+### 011 — Autonomous construction assistance (`src/orders/auto_assist.gd`)
+
+- **Toggle:** per constructor, on the card (on by default).
+- **What an idle constructor joins, within `Defs.AUTO_ASSIST_RANGE` (36 tiles):**
+  1. unfinished construction, with a per-site helper cap by size;
+  2. then paving blueprints, with a helper cap by size;
+  3. then producing factories.
+- **Coordination:** a crowd penalty spreads helpers. The constructor resumes work when free.
+- **Reserve policy:** `Defs.AUTO_ASSIST_RESERVE` (400 ore). Automatic work starts only above it
+  and is dropped below half of it.
+- **Priorities:**
+  - A factory assist is dropped when a construction site needs hands.
+  - Manual orders always replace automatic ones. Off = explicit orders only.
+- **Unreachable targets:** skipped quietly for 60 s (performance fix, see PERFORMANCE.md).
+
+### 012 — Progressive voxel construction (`voxel_model_core.gdshaderinc`, `world_view.gd`)
+
+- **Buildings** reveal row by row from the ground up, quantised to voxel layers and driven by
+  the real construction progress.
+  - The newest rows glow light blue and cool back to their materials over depth.
+  - Through the cut, the open shell shows a glowing cross-section.
+  - Sparks and welding beams run along the active edge.
+  - The heat fades when work stops, so a paused site visibly cools.
+- **Vehicles** in production assemble front to back at the factory's exit point (on the roof
+  pad for aircraft), with the same glow, sparks and cooling.
+  - The reveal follows the real production progress, so assisted production visibly builds
+    faster; sparks scale with the number of helpers.
+- **Implementation:**
+  - A per-instance clip plane in the model shader (a `BUILD` variant with culling off).
+  - One shared beam MultiMesh and the pooled spark effects.
+  - No fading or scaling, and no per-voxel nodes.
+
+### 013–015 — documented only
+
+- **013:** underground hardened infrastructure.
+- **014:** anti-artillery defence.
+- **015:** escalating warfare modes. Conquest stays; there is no mandatory time pressure.
+
+These are recorded with notes on how the current code would accommodate them, in
+[ROADMAP.md](ROADMAP.md). Nothing was implemented.
+
+### Compatibility
+
+- **Save / load:**
+  - 0.2.x saves load: paving and the new unit fields (Auto Assist, assignments, avoidance) take
+    their defaults.
+  - A 0.3.0 save does not load in 0.2.x.
+  - Save format version: unchanged (one quick-save slot).
+- **Keyboard-only test mode:** updated (Q-drag formations; paving with F and Enter; Z, X and N).
+  The standard profile is otherwise unchanged.
+- **Tests:**
+  - New: `test_voxel_refine`, `test_game_audio`, `integration/test_audio_mix`, `test_paving`
+    (incl. Auto Assist), `test_formation`, `test_rare_earth_guide`, plus additions to the
+    production, harvesting and interface tests.
+  - Results: unit 119/119, integration 32/32.
 
 ## Overnight Build 001 additions
 

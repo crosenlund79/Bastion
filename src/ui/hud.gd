@@ -1090,7 +1090,13 @@ const HELP_TEXT := """[font_size=22][color=#f0c060]BASTION — field manual[/col
 
 [b][color=#f0c060]Industry[/color][/b]  Construction Vehicles build everything. Industry (power plants, refineries, factories, research, aircraft plant) must stand in your [b]heartland[/b] around the Industrial Command. Watch POWER: when demand exceeds generation, industry slows (defences are supplied first).
 
-[b][color=#f0c060]Economy[/color][/b]  Harvesters mine [b]ore[/b] by themselves and deliver it to refineries. Deposits are compact, very rich strip mines; their yield declines as they are worked but never runs out. [b]Rare earths[/b] are hidden: build a Geological Survey Aircraft (needs Aviation Engineering) and watch the geology overlay (F2) — rising readings lead to a deposit.
+[b][color=#f0c060]Economy[/color][/b]  Harvesters mine [b]ore[/b] by themselves and deliver it to refineries. Deposits are compact, very rich strip mines; their yield declines as they are worked but never runs out. [b]Rare earths[/b] are hidden: build a Geological Survey Aircraft (needs Aviation Engineering) and watch the geology overlay (F2) — rising readings lead to a deposit. Click the RARE EARTHS counter for the step-by-step guide.
+
+[b][color=#f0c060]Harvesters[/color][/b]  Several harvesters can share one deposit. Right click a deposit with harvesters selected to [b]assign[/b] them: they keep returning there, even after retreating from danger. [b]Auto-harvest[/b] on their card clears the assignment (nearest known deposit again).
+
+[b][color=#f0c060]Construction support[/color][/b]  Right click a factory or aircraft plant with Construction Vehicles to [b]assist[/b] it: each one speeds production up by half (materials drain faster; the total cost stays the same). [b]Auto Assist[/b] (on by default, card button) sends idle constructors to nearby construction sites first, then paving work, then producing factories, while your ore stays above the reserve.
+
+[b][color=#f0c060]Paving[/color][/b]  Press B with constructors selected: drag an [b]Area[/b], draw a [b]Road[/b] through clicked points (Enter finishes), or click an [b]Outline[/b]; a closed outline offers Fill Area. The preview shows tiles, cost and time; constructors then lay the concrete. Ground vehicles drive faster on paved ground.
 
 [b][color=#f0c060]Power lines and outposts[/color][/b]  Outside the heartland, power only travels along [b]Power Pylons[/b] (at most 12 tiles apart) to [b]Defence Nodes[/b]. A Node lets you build defences around it. Destroying a pylon cuts everything behind it — protect your lines. F3 shows the grid.
 
@@ -1102,9 +1108,10 @@ const HELP_TEXT := """[font_size=22][color=#f0c060]BASTION — field manual[/col
 
 [b][color=#f0c060]Controls[/color][/b]
 Left click / drag: select · Shift: add · Ctrl+click or double click: all of that type on screen
-Right click: move / attack / repair / harvest / guard / rally (contextual) · Shift+right click: queue
+Right click: move / attack / repair / harvest / assist / guard / rally (contextual) · Shift+right click: queue
+Right drag: move in formation (drag sets width and facing) · N cycle formation (line / column / wedge / block)
 Z select every unit of the selected type(s) on the map · X cycle stance (aggressive → defensive → hold fire)
-A attack-move · P patrol · G guard · H hold position · S stop · R repair · V survey area
+A attack-move · P patrol · G guard · H hold position · S stop · R repair · V survey area · B pave (constructors)
 Ctrl+0–9 assign group · 0–9 select (double tap: centre) · C centre · Home: base
 Wheel zoom (all the way out = strategic view) · Arrows / screen edges / middle drag pan · Q/E rotate
 Space tactical pause (orders still work) · +/- speed · F2/F3/F4 overlays · T engineering

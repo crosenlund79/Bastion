@@ -1,4 +1,4 @@
-# BASTION — Overnight Build 001
+# BASTION — Operation 002: Industrial Foundations (0.3.0)
 
 A singleplayer, defence-focused **voxel real-time strategy** game set on near-future Earth.
 Build a centralised industrial base on a desert plateau, run power lines out to remote
@@ -12,6 +12,16 @@ defences, survey for rare earths, and hold a perimeter against an AI that plays 
 
 More screenshots, including the overlays, the objectives panel and the field manual, are in
 [docs/screenshots/](docs/screenshots/).
+
+Operation 002 adds shared deposits and persistent harvester assignments, constructors that
+speed up factories and assist on their own, paving, drag formations, rare-earth guidance,
+progressive voxel construction, more detailed close-up models and a fuller soundscape. See
+[docs/screenshots/op002/](docs/screenshots/op002/) and the numbered
+[implementation report](docs/IMPLEMENTATION_REPORT.md#operation-002-industrial-foundations-030).
+
+| Paving | Progressive construction |
+| --- | --- |
+| ![Paving](docs/screenshots/op002/paving.png) | ![Construction](docs/screenshots/op002/construction_progressive.png) |
 
 ## Play
 
@@ -31,6 +41,9 @@ opens the in-game field manual. Full controls are in [docs/CONTROLS.md](docs/CON
 - **Select:** left click or drag.
 - **Order:** right click.
 - **Command modes:** A (attack-move), P (patrol), G (guard).
+- **Formations:** right drag sets the front line and facing; N cycles the shape.
+- **Selection and stance:** Z selects every unit of the selected type; X cycles the stance.
+- **Constructors:** right click a factory to assist it; B paves.
 - **Camera:** wheel zooms all the way out to the strategic view; arrows or screen edges pan.
 - **Pause:** Space (tactical pause; orders still work).
 - **Speed:** + and -.
@@ -47,10 +60,11 @@ opens the in-game field manual. Full controls are in [docs/CONTROLS.md](docs/CON
 | --- | --- |
 | [docs/DESIGN.md](docs/DESIGN.md) | What the slice implements: battlefield, economy, power, defence, engineering, units, personnel, AI, UX |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Future directions (documented only, not implemented) |
-| [docs/FEATURE_CHECKLIST.md](docs/FEATURE_CHECKLIST.md) | Implemented versus outstanding, against the Overnight Build 001 brief |
-| [docs/KNOWN_ISSUES_AND_PLAYTEST.md](docs/KNOWN_ISSUES_AND_PLAYTEST.md) | Known issues and the recommended playtest checklist |
+| [docs/FEATURE_CHECKLIST.md](docs/FEATURE_CHECKLIST.md) | Implemented versus outstanding, against the Overnight Build 001 and Operation 002 briefs |
+| [docs/KNOWN_ISSUES_AND_PLAYTEST.md](docs/KNOWN_ISSUES_AND_PLAYTEST.md) | Known issues and the playtest checklist, numbered 001–015 |
 | [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | Architecture, decisions, deviations, limitations, test results |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Benchmark method and results (large unit counts, more armies) |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Benchmark method and results, and the comparison with 0.2.1 |
+| [docs/AUDIO_MANIFEST.md](docs/AUDIO_MANIFEST.md) | Prioritised prompts for replacement sounds (none generated) |
 | [docs/CONTROLS.md](docs/CONTROLS.md) | Full controls |
 | [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) | Confirmed decisions and the approved objective |
 | [docs/BACKLOG.md](docs/BACKLOG.md) | Deferred observations (not tasks) |
@@ -79,7 +93,8 @@ Development tools in `tools/`:
 
 - `game_shot.gd`: screenshots of the real game scene.
 - `ai_match.gd`: headless AI-vs-AI matches.
-- `model_sheet.gd`: a voxel model sheet.
+- `model_sheet.gd`: a voxel model sheet (`--detail=1` for the refined models).
+- `model_stats.gd`: triangle counts and build times of the voxel models.
 - `render_icons.gd`: regenerates the template icons.
 - `gen_audio.py`: regenerates the procedural template sounds.
 

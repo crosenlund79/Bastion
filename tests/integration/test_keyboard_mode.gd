@@ -226,3 +226,49 @@ func test_sensitivity_keys_and_turning_the_mode_off() -> void:
 	m.hud._refresh_commands()
 	var b: Button = m.hud._cmd_grid.get_child(0)
 	assert_eq(b.focus_mode, Control.FOCUS_NONE, "standard profile: HUD buttons take no focus")
+
+
+# --- Operation 002: formations and paving without a mouse ------------------------------
+
+func test_holding_q_while_moving_the_camera_drags_a_formation() -> void:
+	var w := m.world
+	var ids: Array = []
+	for i in 6:
+		ids.append(w.spawn_unit(0, "light_tank", SimFixture.toward_centre(w, 0, 8) + Vector2(i * 1.5, 0)).id)
+	m.controller.set_selection(ids)
+	var c := SimFixture.toward_centre(w, 0, 26)
+	_aim(c + Vector2(-6, 0), 60.0)
+	await wait_process_frames(3)
+	_key(KEY_Q, true)
+	_aim(c + Vector2(6, 0), 60.0)
+	await wait_process_frames(3)
+	assert_true(m.controller.form_drag, "holding Q while the aim moves drags a formation")
+	assert_eq(m.controller.form_preview.size(), 6, "preview for every unit")
+	_tap(KEY_N)
+	assert_eq(m.controller.formation_shape, "column", "N cycles the shape")
+	_key(KEY_Q, false)
+	assert_false(m.controller.form_drag)
+	var u := w.get_entity(ids[0]) as SimUnit
+	assert_eq(u.current_order().get("t", ""), "move")
+	assert_true(u.current_order().has("face"), "formation move")
+
+
+func test_b_then_f_paves_an_area_at_the_aim_point() -> void:
+	var w := m.world
+	w.armies[0].res.ore = 20000.0
+	var cons: Array = w.army_units(0, "constructor")
+	m.controller.set_selection(cons.map(func(u): return u.id))
+	for i in 5:
+		m._tick()
+	var c := SimFixture.toward_centre(w, 0, 10)
+	_aim(c + Vector2(-3, -2), 40.0)
+	await wait_process_frames(3)
+	_tap(KEY_B)
+	assert_eq(m.controller.mode, "pave")
+	_key(KEY_F, true)
+	_aim(c + Vector2(3, 2), 40.0)
+	await wait_process_frames(3)
+	_key(KEY_F, false)
+	assert_eq(w.pave_jobs.size(), 1, "F held while the aim moves paves an area")
+	assert_gt((w.pave_jobs[0].tiles as Array).size(), 4)
+	assert_eq(cons[0].current_order().get("t", ""), "pave")

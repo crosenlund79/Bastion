@@ -1,4 +1,4 @@
-# Bastion — Overnight Build 001 design
+# Bastion — design (version 0.3.0, Operation 002)
 
 A singleplayer, defence-focused voxel real-time strategy game set on near-future Earth.
 Grounded military and industrial technology only: no aliens, magic or space.
@@ -10,8 +10,9 @@ The design draws on four kinds of game:
 - large-scale strategy games for scale and strategic zoom;
 - light RPG-style progression of the people who crew the base.
 
-This document describes what is implemented (Vertical Slice 001 plus the Overnight Build 001
-additions). Future directions are recorded
+This document describes what is implemented: Vertical Slice 001, the Overnight Build 001
+additions, and the Operation 002 "Industrial Foundations" additions (see
+[Industrial foundations](#industrial-foundations-operation-002)). Future directions are recorded
 separately in [ROADMAP.md](ROADMAP.md) and are **not** implemented.
 
 ## The slice in one sentence
@@ -151,16 +152,55 @@ There are no infantry, naval or commander units.
 
 Implemented controls (full list in [CONTROLS.md](CONTROLS.md)):
 
-- **Selection:** single, multi, box, additive, and same-type selection; control groups.
+- **Selection:** single, multi, box, additive, and same-type selection (double click, or Z
+  across the map); control groups.
 - **Orders:**
   - move, attack and attack-move;
   - queued orders (Shift);
-  - block formations moving at group speed;
+  - block formations moving at group speed (plain right click);
+  - drag formations: a right drag sets the front line and facing; N cycles Line, Column,
+    Wedge and Block, with a live preview;
   - patrol, guard and hold.
-- **Stances:** aggressive, defensive, hold fire.
+- **Stances:** aggressive, defensive, hold fire, cycled with X.
 - **Production:** rally points.
 - **Time:** tactical pause with orders; adjustable speed (0.5×–3×).
 - **View:** continuous strategic zoom with strategic icons; minimap.
+
+## Industrial foundations (Operation 002)
+
+Numbers refer to the Operation 002 observations; details are in
+[IMPLEMENTATION_REPORT.md](IMPLEMENTATION_REPORT.md#operation-002-industrial-foundations-030).
+
+- **Shared deposits (001):** any number of harvesters work one deposit side by side, on
+  extraction slots spread over the pit. Busy refineries queue harvesters at waiting points.
+- **Harvester assignments (005):**
+  - Unassigned harvesters take the nearest known, reachable deposit.
+  - A right click on a deposit assigns a harvester to it persistently, also through danger
+    withdrawal, until **Auto-harvest** clears it.
+- **Factory assistance (002):**
+  - Constructors ordered onto an Armour Works or Aircraft Plant speed up its production by
+    50 % of the base rate each.
+  - Materials drain faster; the total cost of a unit is unchanged.
+- **Paving (010):** constructors lay concrete in areas, roads or outlines (optionally filled).
+  - Each blueprint shows its tiles, cost (5 ore a tile) and time before it is committed.
+  - Ground vehicles move 1.35× faster on paved tiles. Paving is never required for building.
+- **Auto Assist (011):** idle constructors (toggle per constructor, on by default) join nearby
+  work within 36 tiles: construction first, then paving, then factories.
+  - They start automatic work only while the army holds more than 400 ore, and drop it below
+    200.
+  - Manual orders always win.
+- **Rare-earth guidance (006):** the rare-earths counter opens a guide to the acquisition
+  chain, and contextual hints point to the next missing step.
+- **Construction visuals (012):** structures rise in voxel rows from the ground, and vehicles
+  assemble front to back at the factory exit.
+  - The newest voxels glow light blue and cool down; sparks run along the edge.
+  - Both follow the real progress, so assisted work visibly goes faster.
+- **Voxel detail (008):** near the camera, models switch to a refined version at twice the
+  voxel resolution, with bevelled edges, treads, panel seams and dust. The strategic view is
+  unchanged.
+- **Audio (007):** procedural engine, machinery, digging and welding loops, heavier weapons,
+  voice limits and priorities, and a zoom-dependent mix. Replacement prompts are in
+  [AUDIO_MANIFEST.md](AUDIO_MANIFEST.md).
 
 ## Personnel
 
