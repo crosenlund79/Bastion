@@ -153,6 +153,13 @@ func _waypoints(u: SimUnit) -> void:
 	if v == null:
 		return
 	var prev := v.position + Vector3(0, 0.2, 0)
+	# Persistent deposit assignment (Operation 002 #005): a dashed cyan link.
+	if u.is_harvester() and u.h_manual_deposit >= 0 and u.orders.is_empty():
+		var d: Deposit = match_.world.map.deposits[u.h_manual_deposit]
+		var q := Vector3(d.center.x, view.ground_h(d.center) + 0.2, d.center.y)
+		if not _behind(prev) and not _behind(q):
+			draw_dashed_line(_sp(prev), _sp(q), Color(0.35, 0.85, 1.0, 0.55), 1.5, 6.0)
+			draw_arc(_sp(q), 9.0, 0, TAU, 20, Color(0.35, 0.85, 1.0, 0.7), 1.5)
 	for o in u.orders:
 		var pts: Array = []
 		var col := Color(0.4, 1.0, 0.4, 0.6)

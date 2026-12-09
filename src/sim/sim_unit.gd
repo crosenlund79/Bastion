@@ -47,6 +47,7 @@ var h_refinery := -1
 var h_avoid := {}             ## deposit id -> time until avoided
 var h_wait := 0.0
 var h_manual_deposit := -1    ## player-chosen deposit (harvest order)
+var h_slot := -1              ## extraction slot at the deposit (Harvesting.slot_pos)
 
 # Survey aircraft
 var auto_survey := true

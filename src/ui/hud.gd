@@ -511,9 +511,15 @@ func _describe(e: SimEntity) -> String:
 		if u.is_harvester():
 			var states := ["seeking a deposit", "driving to deposit", "extracting", "returning to refinery", "unloading", "waiting"]
 			s += "Cargo: %d %s   %s\n" % [int(u.cargo), "rare earths" if u.cargo_type == "rare" else "ore", states[clampi(u.h_state, 0, 5)]]
-			if u.h_deposit >= 0:
+			if u.h_manual_deposit >= 0:
+				var md: Deposit = w.map.deposits[u.h_manual_deposit]
+				var paused := w.time < float(u.h_avoid.get(md.id, 0.0))
+				s += "[color=#%s]Assigned to %s deposit #%d[/color] (richness %d%%)%s — right click another deposit to change, Auto-harvest to clear\n" % [
+					_hex(UiTheme.CYAN), "rare-earth" if md.type == "rare" else "ore", md.id, int(md.richness() * 100),
+					" · paused after enemy fire" if paused else ""]
+			elif u.h_deposit >= 0:
 				var d: Deposit = w.map.deposits[u.h_deposit]
-				s += "Deposit richness %d%%\n" % int(d.richness() * 100)
+				s += "Automatic: nearest suitable deposit (#%d, richness %d%%) — right click a deposit to assign\n" % [d.id, int(d.richness() * 100)]
 		if u.type == "survey":
 			s += "Auto-survey: %s   Scan radius %.0f\n" % ["on" if u.auto_survey else "off", Survey.scan_radius(w.armies[u.army])]
 		var o := u.current_order()
@@ -580,6 +586,11 @@ func _refresh_commands() -> void:
 			cmds.append(["Aggressive Z", "", "Engage and pursue enemies in sight.", true, func(): ctl.set_stance(SimUnit.STANCE_AGGRESSIVE)])
 			cmds.append(["Defensive X", "", "Engage in range, return to post.", true, func(): ctl.set_stance(SimUnit.STANCE_DEFENSIVE)])
 			cmds.append(["Hold fire B", "", "Never open fire.", true, func(): ctl.set_stance(SimUnit.STANCE_HOLD_FIRE)])
+		var harv: Array = units.filter(func(u): return u.is_harvester())
+		if not harv.is_empty():
+			var assigned := harv.any(func(u): return u.h_manual_deposit >= 0)
+			cmds.append(["Auto-harvest", "", "Clear the deposit assignment: harvest the nearest suitable deposit automatically.\nRight click a known deposit to assign harvesters to it permanently.", assigned,
+				func(): match_.issue({"type": "harvest_auto", "units": ctl.selected_ids_of(ctl.selected_units())})])
 		if survey:
 			cmds.append(["Survey V", "", "Survey a 40×40 area for mineral signatures.", true, func(): ctl.set_mode("survey")])
 			var on := false

@@ -9,7 +9,7 @@ extends RefCounted
 ##   patrol {units, pos, queue}            guard {units, target, queue}
 ##   stop {units}  hold {units}            stance {units, stance}
 ##   build {units, building, tile, queue}  build_line {units, building, from, to, queue}
-##   repair {units, target, queue}         harvest {units, deposit}
+##   repair {units, target, queue}         harvest {units, deposit}   harvest_auto {units}
 ##   construct {units, site, queue}        (resume an unfinished site)
 ##   survey {units, pos, queue}            auto_survey {units, on}
 ##   produce {building, unit, count}       cancel_produce {building, index}
@@ -86,6 +86,16 @@ static func issue(world: SimWorld, army_i: int, cmd: Dictionary) -> bool:
 					u.h_state = SimUnit.H_SEEK if u.cargo <= 0.0 else SimUnit.H_TO_REFINERY
 					u.clear_path()
 			return true
+		"harvest_auto":
+			# Clear persistent assignments: back to the nearest suitable deposit.
+			var any := false
+			for u in own_units(world, army_i, cmd.units):
+				if u.is_harvester() and u.h_manual_deposit >= 0:
+					u.h_manual_deposit = -1
+					if u.h_state == SimUnit.H_WAIT or u.h_state == SimUnit.H_TO_DEPOSIT:
+						u.h_state = SimUnit.H_SEEK
+					any = true
+			return any
 		"survey":
 			var rect := Rect2(cmd.pos - Vector2(20, 20), Vector2(40, 40))
 			for u in own_units(world, army_i, cmd.units):

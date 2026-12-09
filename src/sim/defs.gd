@@ -255,6 +255,7 @@ const DEPOSIT_FLOOR := 0.3
 const DEPOSIT_SCALE := {"ore": 9000.0, "rare": 1800.0}
 const HARVEST_RATE := {"ore": 26.0, "rare": 5.0}     ## per second at full richness
 const UNLOAD_RATE := {"ore": 90.0, "rare": 15.0}     ## per second at a refinery
+const HARVEST_CROWD_PENALTY := 4.0   ## tiles of extra distance per harvester beyond half a deposit's slots
 
 const START_RESOURCES := {"ore": 4000.0, "rare": 0.0}
 
