@@ -96,4 +96,19 @@ static func run(m: Match, name: String) -> Vector2:
 			m.controller._pressing = true
 			m.controller._pave_start = ct + Vector2i(-16, 4)
 			return c + Vector2(2, -2)
+		"detail":
+			# Voxel detail showcase (Operation 002 #008): structures behind a row of units.
+			SimFixture.run(w, 1.0)
+			w.armies[p].fog.explored.fill(1)
+			var c := SimFixture.toward_centre(w, p, 18)
+			SimFixture.build_near(w, p, "power_plant", c + Vector2(-5, -6))
+			SimFixture.build_near(w, p, "factory", c + Vector2(3, -6))
+			SimFixture.build_near(w, p, "gun", c + Vector2(9, -1))
+			var row := ["heavy_tank", "light_tank", "artillery", "mech", "aa_vehicle", "harvester", "constructor"]
+			for i in row.size():
+				var u := w.spawn_unit(p, row[i], c + Vector2(-6 + i * 2.0, 1.5))
+				u.facing = PI * 0.5
+				u.prev_facing = u.facing
+			w.spawn_unit(p, "gunship", c + Vector2(4, 3))
+			return c + Vector2(0, -1)
 	return SimFixture.base(w, p)

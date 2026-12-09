@@ -6,6 +6,7 @@ extends SceneTree
 ## --set=units|buildings|props|<type,type,...>  --army=0|1  --angle=deg (model yaw)
 ## --zoom=f (>1 = closer)  --pitch=deg (camera elevation, default 42)
 ## --cols=n  --spacing=f (world units between models; default from model size)
+## --detail=1 draws the refined near-LOD meshes (Operation 002 #008).
 ## Air units are lifted 0.6 above the plate. The camera frames the models'
 ## combined bounds automatically.
 
@@ -27,6 +28,7 @@ func _initialize() -> void:
 	var pitch := 42.0
 	var cols := 0
 	var spacing := 0.0
+	var detail := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.substr(6)
@@ -42,6 +44,8 @@ func _initialize() -> void:
 			pitch = clampf(float(a.substr(8)), 5.0, 89.0)
 		elif a.begins_with("--cols="):
 			cols = int(a.substr(7))
+		elif a.begins_with("--detail="):
+			detail = a.substr(9) == "1"
 		elif a.begins_with("--spacing="):
 			spacing = float(a.substr(10))
 	var types: Array = []
@@ -70,6 +74,9 @@ func _initialize() -> void:
 	var max_extent := 0.5
 	for t in types:
 		var node := EntityView.make_model(t, army)
+		if detail:
+			ModelCache.hi_parts_now(t)
+			node.set_detail(true)
 		nodes.append(node)
 		var bb := _bounds(node, Transform3D.IDENTITY)
 		max_extent = maxf(max_extent, maxf(bb.size.x, bb.size.z))

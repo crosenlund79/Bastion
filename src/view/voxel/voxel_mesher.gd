@@ -16,6 +16,9 @@ const TAN_V := [Vector3i(0, 0, 1), Vector3i(0, 1, 0), Vector3i(1, 0, 0), Vector3
 const NORMAL_I := [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]
 const CORNER_UV := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
 const FACE_SHADE := [0.88, 0.88, 1.0, 0.6, 0.84, 0.84]
+## Axis (0 x, 1 y, 2 z) of each face's TAN_U / TAN_V.
+const AX_U := [1, 2, 2, 0, 0, 1]
+const AX_V := [2, 1, 0, 2, 1, 0]
 
 
 static func _delta(g: VoxelGrid, v: Vector3i) -> int:
@@ -43,7 +46,9 @@ static func hash3(x: int, y: int, z: int) -> float:
 
 
 ## Mesh arrays for the whole grid; `pivot` is subtracted from every vertex.
-static func build_arrays(g: VoxelGrid, pivot: Vector3 = Vector3.ZERO, jitter: float = 0.05) -> Array:
+## `sub` > 1 for a refined grid (VoxelRefine): bevel UVs and the per-voxel
+## random then follow the original voxels, so both LODs shade alike.
+static func build_arrays(g: VoxelGrid, pivot: Vector3 = Vector3.ZERO, jitter: float = 0.05, sub: int = 1) -> Array:
 	var mat := g.mat
 	var col := g.col
 	var sx := g.sx
@@ -79,7 +84,8 @@ static func build_arrays(g: VoxelGrid, pivot: Vector3 = Vector3.ZERO, jitter: fl
 				if m == 0:
 					continue
 				var base := org + Vector3(x, y, z) * vs
-				var rnd := hash3(x, y, z)
+				var rnd := hash3(x, y, z) if sub == 1 else hash3((x - 1) / sub + 1, (y - 1) / sub + 1, (z - 1) / sub + 1)
+				var sp := [(x - 1) % sub, (y - 1) % sub, (z - 1) % sub]
 				var fuv := Vector2(float(m), rnd)
 				var c0 := Color.hex((col[i] << 8) | 0xff)
 				var j := 1.0 + (rnd - 0.5) * 2.0 * jitter
@@ -106,11 +112,12 @@ static func build_arrays(g: VoxelGrid, pivot: Vector3 = Vector3.ZERO, jitter: fl
 					var ao3 := 0 if (s_um and s_vp) else 3 - (s_um + s_vp + c_mp)
 					var cs: PackedVector3Array = corners[d]
 					var nrm: Vector3 = NORMALS[d]
+					var uo := Vector2(sp[AX_U[d]], sp[AX_V[d]])
 					for k in 4:
 						verts.append(base + cs[k])
 						norms.append(nrm)
 						uvs.append(fuv)
-						uv2s.append(CORNER_UV[k])
+						uv2s.append((CORNER_UV[k] + uo) / sub)
 					cols.append(Color(c.r, c.g, c.b, ao_curve[ao0]))
 					cols.append(Color(c.r, c.g, c.b, ao_curve[ao1]))
 					cols.append(Color(c.r, c.g, c.b, ao_curve[ao2]))
@@ -142,9 +149,9 @@ static func build_arrays(g: VoxelGrid, pivot: Vector3 = Vector3.ZERO, jitter: fl
 	return arrays
 
 
-static func build_mesh(g: VoxelGrid, material: Material, pivot: Vector3 = Vector3.ZERO, jitter: float = 0.05) -> ArrayMesh:
+static func build_mesh(g: VoxelGrid, material: Material, pivot: Vector3 = Vector3.ZERO, jitter: float = 0.05, sub: int = 1) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	var a := build_arrays(g, pivot, jitter)
+	var a := build_arrays(g, pivot, jitter, sub)
 	if not a.is_empty():
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		mesh.surface_set_material(0, material)

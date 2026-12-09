@@ -6,6 +6,8 @@ extends SceneTree
 ## --overlay=geology|power|personnel   --frames=N (frames to render before capture)
 ## --help-panel (open the in-game help)
 ## --keyboard (keyboard-only test mode, not saved)   --focus=N (focus command card button N)
+## --detail=0 (far-LOD models only, as before Operation 002 #008)   --stats (print
+## primitives / draw calls / mean frame time over the captured frames)
 ## --stage=name (tools/shot_stages.gd; implies --human; --cam=-1,-1,dist,yaw looks at the stage)
 
 var _m: Match
@@ -18,6 +20,9 @@ var _help := false
 var _focus := -1
 var _stage := ""
 var _mouse := Vector2(-1, -1)
+var _detail := true
+var _stats := false
+var _ft: Array = []
 
 
 func _initialize() -> void:
@@ -53,12 +58,17 @@ func _initialize() -> void:
 		elif a.begins_with("--mouse="):
 			var mp: Array = Array(a.substr(8).split(",")).map(func(x): return float(x))
 			_mouse = Vector2(mp[0], mp[1])
+		elif a == "--detail=0":
+			_detail = false
+		elif a == "--stats":
+			_stats = true
 		elif a.begins_with("--stage="):
 			_stage = a.substr(8)
 			opts.erase("ai_vs_ai")
 	_m = Match.new()
 	root.add_child(_m)
 	_m.start(seed, opts)
+	_m.view.model_detail = _detail
 	var focus := Vector2(-1, -1)
 	if _stage != "":
 		focus = load("res://tools/shot_stages.gd").run(_m, _stage)
@@ -89,8 +99,14 @@ func _initialize() -> void:
 		_m.controller.set_selection(ids)
 
 
-func _process(_dt: float) -> bool:
+func _process(dt: float) -> bool:
+	# Let the background near-LOD builds finish so captures are comparable.
+	if _detail and not ModelCache._hi_jobs.is_empty():
+		ModelCache.poll()
+		return false
 	_n += 1
+	if _n > _frames - 20:
+		_ft.append(dt)
 	if _mouse.x >= 0:
 		root.warp_mouse(_mouse)
 	if _n == 3 and _focus >= 0:
@@ -101,5 +117,14 @@ func _process(_dt: float) -> bool:
 		var img := root.get_viewport().get_texture().get_image()
 		img.save_png(_out)
 		print("saved ", _out)
+		if _stats:
+			var mean := 0.0
+			for f in _ft:
+				mean += f
+			mean /= maxf(1, _ft.size())
+			print("STATS detail=%s primitives=%d draw_calls=%d objects=%d frame_ms=%.1f" % [_detail,
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+				RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), mean * 1000.0])
 		return true
 	return false

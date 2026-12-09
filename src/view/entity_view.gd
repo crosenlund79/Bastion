@@ -26,6 +26,9 @@ var exhaust_off := Vector3.ZERO
 var _recoil := 0.0
 var _anim_t := 0.0
 var _turret_base := Vector3.ZERO
+## Near LOD drawn (Operation 002 #008); see set_detail.
+var detail := false
+var _parts := {}
 
 
 static func make_model(p_type: String, p_army: int) -> EntityView:
@@ -33,30 +36,30 @@ static func make_model(p_type: String, p_army: int) -> EntityView:
 	v.type = p_type
 	v.army = p_army
 	var p := ModelCache.parts(p_type)
-	v.body = v._mesh(p.body)
+	v.body = v._mesh(p.body, "body")
 	v.add_child(v.body)
 	if p.has("turret"):
 		v.turret = Node3D.new()
 		v.turret.position = p.get("turret_pivot", Vector3.ZERO)
 		v.add_child(v.turret)
-		v.turret.add_child(v._mesh(p.turret))
+		v.turret.add_child(v._mesh(p.turret, "turret"))
 		v.muzzle = p.get("muzzle", Vector3(0.5, 0.1, 0))
 		v._turret_base = v.turret.position
 	if p.has("rotor"):
 		v.rotor = Node3D.new()
 		v.rotor.position = p.get("rotor_pivot", Vector3.ZERO)
 		v.add_child(v.rotor)
-		v.rotor.add_child(v._mesh(p.rotor))
+		v.rotor.add_child(v._mesh(p.rotor, "rotor"))
 	if p.has("dish"):
 		v.dish = Node3D.new()
 		v.dish.position = p.get("dish_pivot", Vector3.ZERO)
 		v.add_child(v.dish)
-		v.dish.add_child(v._mesh(p.dish))
+		v.dish.add_child(v._mesh(p.dish, "dish"))
 	if p.has("legs"):
 		v.legs = Node3D.new()
 		v.legs.position = p.get("legs_pivot", Vector3.ZERO)
 		v.add_child(v.legs)
-		v.legs.add_child(v._mesh(p.legs))
+		v.legs.add_child(v._mesh(p.legs, "legs"))
 	v.exhaust_off = p.get("exhaust", Vector3.ZERO)
 	v.set_param("paint_a", ViewStyle.paint_a(p_army))
 	v.set_param("paint_b", ViewStyle.paint_b(p_army))
@@ -64,12 +67,28 @@ static func make_model(p_type: String, p_army: int) -> EntityView:
 	return v
 
 
-func _mesh(m: Mesh) -> MeshInstance3D:
+func _mesh(m: Mesh, part: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.layers = 2   # models: not painted by ground decals (layer 1 = terrain)
 	meshes.append(mi)
+	_parts[mi] = part
 	return mi
+
+
+## Swap between the refined near-LOD meshes and the original ones (shared
+## per type by ModelCache; no nodes are added).
+func set_detail(on: bool) -> void:
+	if on == detail:
+		return
+	var src := ModelCache.hi_parts(type) if on else ModelCache.parts(type)
+	if src.is_empty():
+		return   # near LOD still being built (or none for this type)
+	detail = on
+	for mi in meshes:
+		var m = src.get(_parts[mi])
+		if m is Mesh:
+			mi.mesh = m
 
 
 func set_param(name: String, value) -> void:

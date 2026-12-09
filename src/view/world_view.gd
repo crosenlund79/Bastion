@@ -40,6 +40,8 @@ var sun: DirectionalLight3D
 func setup(p_world: SimWorld, p_player: int) -> void:
 	world = p_world
 	player = p_player
+	if DisplayServer.get_name() != "headless":
+		ModelCache.prewarm_hi()   # near-LOD models, built in the background
 	_env = WorldEnvironment.new()
 	_env.environment = ViewStyle.make_environment()
 	add_child(_env)
@@ -299,10 +301,44 @@ func sync(alpha: float, dt: float, cam_zoom: float) -> void:
 		for d in world.map.deposits:
 			if _deposit_nodes.has(d.id):
 				_scale_piles(d)
+	_update_detail()
 	_update_rings()
 	paving.sync(pave_preview)
 	_update_work_beams(dt)
 	effects.update(dt, world.projectiles, alpha, Defs.TICK, _proj_h)
+
+
+## Near / far LOD of the voxel models by camera distance (Operation 002 #008).
+## Detail can be turned off (benchmarks, comparison screenshots).
+var model_detail := true
+
+
+func _exit_tree() -> void:
+	ModelCache.wait_jobs()
+
+
+func _update_detail() -> void:
+	ModelCache.poll()
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam == null:
+		return
+	var cp := cam.global_position
+	for v in views.values():
+		_lod(v, cp)
+	for v in _wip.values():
+		_lod(v, cp)
+
+
+func _lod(v: EntityView, cp: Vector3) -> void:
+	if not v.visible or not model_detail:
+		v.set_detail(false)
+		return
+	var r := ModelCache.hi_range(v.type)
+	var d2 := v.global_position.distance_squared_to(cp)
+	if v.detail:
+		v.set_detail(d2 < r * r)
+	else:
+		v.set_detail(d2 < r * r * 0.85)
 
 
 func _view_for(e: SimEntity) -> EntityView:
