@@ -18,6 +18,7 @@ var stalled := ""             ## why production / operation is held up
 var operating := false        ## did useful work this second (experience)
 var fire_active_t := -100.0
 var unloader := -1            ## harvester currently unloading (refinery)
+var assist_n := 0             ## constructors that assisted production this tick
 
 
 func _init(p_id: int, p_army: int, p_type: String, p_tile: Vector2i) -> void:

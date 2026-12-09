@@ -523,6 +523,12 @@ func _describe(e: SimEntity) -> String:
 		if u.type == "survey":
 			s += "Auto-survey: %s   Scan radius %.0f\n" % ["on" if u.auto_survey else "off", Survey.scan_radius(w.armies[u.army])]
 		var o := u.current_order()
+		if o.get("t", "") == "assist":
+			var fb := w.get_entity(int(o.id)) as SimBuilding
+			if fb != null:
+				s += "[color=#%s]Assisting %s[/color] — %s\n" % [_hex(UiTheme.AMBER), fb.def.name,
+					"welding (+%d%% speed)" % int(Defs.FACTORY_ASSIST_RATE * 100) if u.work_id == fb.id
+					else ("standing by: production idle" if fb.queue.is_empty() else ("standing by: " + fb.stalled if fb.stalled != "" else "moving into position"))]
 		s += "Orders: %s%s" % [o.get("t", "hold position" if u.hold else "idle"), (" (+%d queued)" % (u.orders.size() - 1)) if u.orders.size() > 1 else ""]
 		return s
 	var b := e as SimBuilding
@@ -552,11 +558,26 @@ func _describe(e: SimEntity) -> String:
 		for t in b.queue:
 			q.append(_name_of(t))
 		var head: String = b.queue[0]
-		s += "Producing %s %d%%%s\nQueue: %s%s\n" % [_name_of(head), int(b.prod_progress / float(Defs.UNITS[head].time) * 100.0),
+		s += "Producing %s %d%%%s\nQueue: %s%s\n" % [_name_of(head), int(b.prod_progress * 100.0),
 			("  — " + b.stalled) if b.stalled != "" else "", ", ".join(q), "  (repeat)" if b.repeat else ""]
 	elif b.stalled != "":
 		s += "[color=#ff5a48]%s[/color]\n" % b.stalled
+	if b.def.has("produces"):
+		var helpers := _assisting_constructors(b)
+		if not helpers.is_empty():
+			s += "[color=#%s]Assisted by %d constructor%s[/color] — %s\n" % [_hex(UiTheme.AMBER), helpers.size(), "" if helpers.size() == 1 else "s",
+				"production speed ×%.1f (same total cost, faster drain)" % Production.speed_mult(b.assist_n) if b.assist_n > 0 else "standing by"]
+		else:
+			s += "[color=#9a9580]Right click with constructors selected to assist production.[/color]\n"
 	return s
+
+
+func _assisting_constructors(b: SimBuilding) -> Array:
+	var out: Array = []
+	for u in match_.world.army_units(b.army, "constructor"):
+		if not u.orders.is_empty() and u.orders[0].t == "assist" and int(u.orders[0].id) == b.id:
+			out.append(u)
+	return out
 
 
 # --- command card ----------------------------------------------------------------------------

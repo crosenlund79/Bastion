@@ -30,6 +30,7 @@ static func enqueue(world: SimWorld, b: SimBuilding, unit_type: String, count: i
 
 
 static func update(world: SimWorld, b: SimBuilding, dt: float) -> void:
+	b.assist_n = 0
 	if not b.built:
 		b.stalled = ""
 		return
@@ -46,7 +47,8 @@ static func update(world: SimWorld, b: SimBuilding, dt: float) -> void:
 	if eff <= 0.0:
 		b.stalled = "No power" if b.power_eff <= 0.0 else "No personnel"
 		return
-	var dp := minf(dt / float(u.time) * eff, 1.0 - b.prod_progress)
+	var assisters := assisting(world, b)
+	var dp := minf(dt / float(u.time) * eff * speed_mult(assisters.size()), 1.0 - b.prod_progress)
 	var why := army.try_spend(u.cost, dp)
 	if why != "":
 		b.stalled = why
@@ -54,6 +56,7 @@ static func update(world: SimWorld, b: SimBuilding, dt: float) -> void:
 	b.stalled = ""
 	b.operating = true
 	b.prod_progress += dp
+	b.assist_n = assisters.size()
 	if b.prod_progress >= 0.9999:
 		b.prod_progress = 0.0
 		b.queue.pop_front()
@@ -73,6 +76,29 @@ static func update(world: SimWorld, b: SimBuilding, dt: float) -> void:
 			if unit.type == "survey":
 				unit.auto_survey = false
 			unit.orders.append({"t": "move", "p": rally})
+
+
+## Production speed multiplier with `n` assisting constructors.
+static func speed_mult(n: int) -> float:
+	if Defs.FACTORY_ASSIST_MAX > 0:
+		n = mini(n, Defs.FACTORY_ASSIST_MAX)
+	return 1.0 + Defs.FACTORY_ASSIST_RATE * n
+
+
+## Constructors of the building's army that are assisting it and in reach.
+static func assisting(world: SimWorld, b: SimBuilding) -> Array:
+	var out: Array = []
+	var r := float(maxi(b.size.x, b.size.y)) * 0.75 + UnitControl.BUILD_REACH + 1.0
+	for u in world.units_near(b.pos, r):
+		if u.army != b.army or not u.is_constructor() or u.orders.is_empty():
+			continue
+		var o: Dictionary = u.orders[0]
+		if o.t == "assist" and int(o.id) == b.id and b.dist_to(u.pos) <= UnitControl.BUILD_REACH:
+			out.append(u)
+	if Defs.FACTORY_ASSIST_MAX > 0 and out.size() > Defs.FACTORY_ASSIST_MAX:
+		out.sort_custom(func(a, c): return a.id < c.id)
+		out.resize(Defs.FACTORY_ASSIST_MAX)
+	return out
 
 
 ## Where a new unit appears: the tile in front of the building's south side

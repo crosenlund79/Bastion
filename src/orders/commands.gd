@@ -64,6 +64,16 @@ static func issue(world: SimWorld, army_i: int, cmd: Dictionary) -> bool:
 				if u.is_constructor():
 					_give(u, {"t": "repair", "id": b.id}, cmd.get("queue", false))
 			return true
+		"assist":
+			var f := world.get_entity(int(cmd.target)) as SimBuilding
+			if f == null or f.army != army_i or not f.built or not f.def.has("produces"):
+				return false
+			var any_c := false
+			for u in own_units(world, army_i, cmd.units):
+				if u.is_constructor():
+					_give(u, {"t": "assist", "id": f.id}, cmd.get("queue", false))
+					any_c = true
+			return any_c
 		"construct":
 			var site := world.get_entity(int(cmd.site)) as SimBuilding
 			if site == null or site.army != army_i or site.built:

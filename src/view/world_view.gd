@@ -27,6 +27,7 @@ var _power_sig := 0
 var _power_t := 0.0
 var _ring_mm: MultiMesh
 var _rally_mm: MultiMesh
+var _beam_mm: MultiMesh
 var _env: WorldEnvironment
 var sun: DirectionalLight3D
 
@@ -48,6 +49,7 @@ func setup(p_world: SimWorld, p_player: int) -> void:
 	_power_mm = _make_mm(_cable_mesh(), 1200)
 	_ring_mm = _make_mm(_ring_mesh(), 400, true)
 	_rally_mm = _make_mm(_ring_mesh(), 40, true)
+	_beam_mm = _make_mm(_beam_mesh(), 256, true)
 	for d in world.map.deposits:
 		_update_deposit(d)
 
@@ -73,6 +75,18 @@ func _cable_mesh() -> Mesh:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.12, 0.11, 0.1)
 	mat.roughness = 0.6
+	m.material = mat
+	return m
+
+
+func _beam_mesh() -> Mesh:
+	var m := BoxMesh.new()
+	m.size = Vector3(1, 1, 1)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.material = mat
 	return m
 
@@ -271,6 +285,7 @@ func sync(alpha: float, dt: float, cam_zoom: float) -> void:
 			if _deposit_nodes.has(d.id):
 				_scale_piles(d)
 	_update_rings()
+	_update_work_beams(dt)
 	effects.update(dt, world.projectiles, alpha, Defs.TICK, _proj_h)
 
 
@@ -599,6 +614,40 @@ func _update_rings() -> void:
 			nr += 1
 	_ring_mm.visible_instance_count = n
 	_rally_mm.visible_instance_count = nr
+
+
+## Constructor work (build, repair, factory assistance): a flickering welding
+## beam from the constructor's arm to a wandering point on the target, with
+## sparks where it lands. Driven by SimUnit.work_id, so it stops with the work.
+func _update_work_beams(dt: float) -> void:
+	var n := 0
+	if zoom_t < 0.85:
+		for u in world.units:
+			if not u.alive or u.work_id < 0 or n >= _beam_mm.instance_count:
+				continue
+			var v: EntityView = views.get(u.id)
+			var b := world.get_entity(u.work_id) as SimBuilding
+			if v == null or not v.visible or b == null:
+				continue
+			var bv: EntityView = views.get(b.id)
+			if bv == null or not bv.visible:
+				continue
+			var t: float = world.time * 0.7 + u.id * 1.7
+			var hx := float(b.size.x) * 0.42
+			var hz := float(b.size.y) * 0.42
+			var top := bv.model_h * (b.progress if not b.built else 0.55)
+			var tgt := bv.position + Vector3(sin(t * 1.3) * hx, maxf(0.15, top + sin(t * 2.1) * 0.12), cos(t * 0.9) * hz)
+			if not b.built:
+				var edge: Variant = bv.get_meta("build_edge", null)
+				if edge != null:
+					tgt.y = float(edge)
+			var src := v.position + Vector3(0, 0.75, 0) + v.basis.z * -0.2
+			var flick: float = 0.55 + 0.45 * absf(sin(world.time * 23.0 + u.id))
+			_beam_mm.set_instance_transform(n, _segment(src, tgt, 0.035 + 0.02 * flick))
+			_beam_mm.set_instance_color(n, Color(0.45, 0.85, 1.0, 0.75 * flick))
+			n += 1
+			effects.weld_sparks(tgt, dt, 1.0)
+	_beam_mm.visible_instance_count = n
 
 
 ## The entity whose visual is under a screen point (nearest to the ray), or null.

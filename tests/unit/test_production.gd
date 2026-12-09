@@ -55,3 +55,71 @@ func test_rally_repeat_and_cancel() -> void:
 
 func test_cannot_order_enemy_factory() -> void:
 	assert_false(Commands.issue(w, 1, {"type": "produce", "building": f.id, "unit": "light_tank"}))
+
+
+# --- Factory assistance (Operation 002 #002) ------------------------------------
+
+func _assisters(n: int) -> Array:
+	var ids: Array = []
+	for i in n:
+		var c := w.spawn_unit(0, "constructor", Production.exit_point(w, f, Defs.MOVE_WHEELED) + Vector2(i * 0.6 - 1.0, 0.5))
+		ids.append(c.id)
+	if n > 0:
+		assert_true(Commands.issue(w, 0, {"type": "assist", "units": ids, "target": f.id}))
+	SimFixture.run(w, 12.0) # walk into reach
+	return ids
+
+
+func _progress_after(seconds: float) -> float:
+	Commands.issue(w, 0, {"type": "produce", "building": f.id, "unit": "light_tank"})
+	SimFixture.run(w, seconds)
+	return f.prod_progress
+
+
+func test_assist_speeds_production_and_each_constructor_adds_more() -> void:
+	var t := float(Defs.UNITS.light_tank.time) * 0.25
+	var base := _progress_after(t)
+	before_each()
+	_assisters(1)
+	var one := _progress_after(t)
+	before_each()
+	_assisters(3)
+	var three := _progress_after(t)
+	assert_gt(base, 0.0)
+	assert_almost_eq(one / base, Production.speed_mult(1), 0.08, "one assister")
+	assert_almost_eq(three / base, Production.speed_mult(3), 0.12, "three assisters")
+	assert_eq(f.assist_n, 3)
+
+
+func test_assisted_unit_costs_the_same() -> void:
+	_assisters(3)
+	var ore: float = a.res.ore
+	Commands.issue(w, 0, {"type": "produce", "building": f.id, "unit": "light_tank"})
+	SimFixture.run(w, float(Defs.UNITS.light_tank.time) / Production.speed_mult(3) + 2.0)
+	assert_eq(w.army_units(0, "light_tank").size(), 1, "built faster than unassisted time")
+	assert_almost_eq(ore - a.res.ore, float(Defs.UNITS.light_tank.cost.ore), 2.0)
+
+
+func test_assistance_stops_when_factory_idle_or_stalled() -> void:
+	var ids := _assisters(2)
+	var c := w.get_entity(ids[0]) as SimUnit
+	SimFixture.run(w, 1.0)
+	assert_eq(f.assist_n, 0, "idle factory: no assistance")
+	assert_eq(c.work_id, -1)
+	assert_eq(c.current_order().get("t", ""), "assist", "constructor stands by")
+	Commands.issue(w, 0, {"type": "produce", "building": f.id, "unit": "light_tank"})
+	SimFixture.run(w, 1.0)
+	assert_eq(f.assist_n, 2)
+	assert_eq(c.work_id, f.id, "actively assisting")
+	a.res.ore = 0.0
+	SimFixture.run(w, 1.0)
+	assert_ne(f.stalled, "")
+	assert_eq(f.assist_n, 0, "stalled factory: no assistance")
+	assert_eq(c.work_id, -1)
+
+
+func test_assist_rejects_enemy_and_unbuilt_targets() -> void:
+	var c := w.spawn_unit(0, "constructor", f.pos + Vector2(0, 4))
+	assert_false(Commands.issue(w, 1, {"type": "assist", "units": [c.id], "target": f.id}))
+	var wall := SimFixture.build_near(w, 0, "power_plant", SimFixture.toward_centre(w, 0, 22))
+	assert_false(Commands.issue(w, 0, {"type": "assist", "units": [c.id], "target": wall.id}), "not a production building")

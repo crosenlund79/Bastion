@@ -245,6 +245,20 @@ func dust(p: Vector3, speed: float, dt: float) -> void:
 			Color(0.8, 0.69, 0.52, 0.32), false, 1.2, 0.1)
 
 
+## Welding sparks: short-lived bright points that spray out and fall
+## (construction, repair, factory assistance, progressive assembly).
+func weld_sparks(p: Vector3, dt: float, rate: float = 1.0) -> void:
+	var n := _rng.randf() < dt * 14.0 * rate * quality
+	if not n:
+		return
+	var hot := Color(1.0, 0.85, 0.55, 1.0) if _rng.randf() < 0.6 else Color(0.6, 0.9, 1.0, 1.0)
+	for i in 2:
+		_spawn(p + _rv(0.08), Vector3(_rng.randf_range(-1.6, 1.6), _rng.randf_range(0.6, 2.2), _rng.randf_range(-1.6, 1.6)),
+			_rng.randf_range(0.25, 0.55), 0.09, 0.03, hot, true, 0.6, -9.0)
+	if _rng.randf() < 0.3:
+		_spawn(p, Vector3.ZERO, 0.08, 0.5, 0.2, Color(0.55, 0.85, 1.0, 0.9), true, 1.0)
+
+
 func exhaust(p: Vector3, dt: float) -> void:
 	if _rng.randf() < dt * 3.0 * quality:
 		_spawn(p, Vector3(0, 1.0, 0) + _rv(0.2), 1.6, 0.3, 1.2, Color(0.35, 0.34, 0.32, 0.35), false, 0.6, 0.2)

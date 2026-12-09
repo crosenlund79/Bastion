@@ -6,6 +6,7 @@ extends SceneTree
 ## --overlay=geology|power|personnel   --frames=N (frames to render before capture)
 ## --help-panel (open the in-game help)
 ## --keyboard (keyboard-only test mode, not saved)   --focus=N (focus command card button N)
+## --stage=name (tools/shot_stages.gd; implies --human; --cam=-1,-1,dist,yaw looks at the stage)
 
 var _m: Match
 var _out := "user://shot.png"
@@ -15,6 +16,7 @@ var _cam := []
 var _select := ""
 var _help := false
 var _focus := -1
+var _stage := ""
 
 
 func _initialize() -> void:
@@ -47,9 +49,15 @@ func _initialize() -> void:
 			KeyboardMode.enabled = true
 		elif a.begins_with("--focus="):
 			_focus = int(a.substr(8))
+		elif a.begins_with("--stage="):
+			_stage = a.substr(8)
+			opts.erase("ai_vs_ai")
 	_m = Match.new()
 	root.add_child(_m)
 	_m.start(seed, opts)
+	var focus := Vector2(-1, -1)
+	if _stage != "":
+		focus = load("res://tools/shot_stages.gd").run(_m, _stage)
 	var t0 := Time.get_ticks_msec()
 	var ticks := int(sim / Defs.TICK)
 	for i in ticks:
@@ -59,7 +67,7 @@ func _initialize() -> void:
 			_m.view.effects._streaks.clear()
 	print("fast-forward %.0fs in %d ms (units %d, buildings %d)" % [sim, Time.get_ticks_msec() - t0, _m.world.units.size(), _m.world.buildings.size()])
 	if _cam.size() >= 3:
-		_m.cam.snap(Vector2(_cam[0], _cam[1]), _cam[2])
+		_m.cam.snap(focus if _cam[0] < 0 else Vector2(_cam[0], _cam[1]), _cam[2])
 		if _cam.size() >= 4:
 			_m.cam.yaw = deg_to_rad(_cam[3])
 	if overlay != "":

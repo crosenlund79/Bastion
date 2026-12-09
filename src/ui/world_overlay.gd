@@ -65,6 +65,19 @@ func _draw() -> void:
 	# Waypoints of selected own units.
 	for u in ctl.selected_units():
 		_waypoints(u)
+	# Selected production buildings: link every assisting constructor.
+	for e in ctl.selected_entities():
+		if e is SimBuilding and e.army == pl and e.def.has("produces"):
+			for u in w.army_units(pl, "constructor"):
+				if not u.orders.is_empty() and u.orders[0].t == "assist" and int(u.orders[0].id) == e.id:
+					var uv: EntityView = view.views.get(u.id)
+					if uv == null:
+						continue
+					var a3 := uv.position + Vector3(0, 0.3, 0)
+					var b3 := Vector3(e.pos.x, view.ground_h(e.pos) + 0.3, e.pos.y)
+					if not _behind(a3) and not _behind(b3):
+						draw_dashed_line(_sp(a3), _sp(b3), Color(1.0, 0.75, 0.3, 0.8), 1.5, 5.0)
+						draw_circle(_sp(a3), 4.0, Color(1.0, 0.75, 0.3, 0.9))
 	# Map markers (order confirmations).
 	for m in match_.hud.markers:
 		var p3 := Vector3(m.p.x, view.ground_h(m.p) + 0.1, m.p.y)
@@ -177,6 +190,11 @@ func _waypoints(u: SimUnit) -> void:
 				if t != null:
 					pts = [t.pos]
 				col = Color(1.0, 0.3, 0.2, 0.7)
+			"assist":
+				var t := match_.world.get_entity(o.id)
+				if t != null:
+					pts = [t.pos]
+				col = Color(1.0, 0.75, 0.3, 0.75)
 			"build", "repair":
 				var t := match_.world.get_entity(o.get("site", o.get("id", -1)))
 				if t != null:

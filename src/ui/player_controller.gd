@@ -394,6 +394,12 @@ func _context_order(p: Vector2, queue: bool) -> void:
 		for u in units:
 			if u.is_constructor():
 				cons.append(u.id)
+		if not cons.is_empty() and target.built and target.def.has("produces"):
+			# Factory assistance (repairs the factory first if it is damaged).
+			match_.issue({"type": "assist", "units": cons, "target": target.id, "queue": queue})
+			match_.audio.play("ack")
+			_marker(target.pos, Color(1.0, 0.75, 0.3))
+			return
 		if not cons.is_empty() and (target.hp < target.max_hp or not target.built):
 			if not target.built:
 				match_.issue({"type": "construct", "units": cons, "site": target.id, "queue": queue})

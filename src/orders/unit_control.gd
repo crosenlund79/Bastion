@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## Order dictionaries ("t" = type):
 ##   move {p, fs}   amove {p, fs}   attack {id}   patrol {pts, i}   guard {id}
-##   build {site}   repair {id}     survey {pts, i}
+##   build {site}   repair {id}     survey {pts, i}   assist {id} (production)
 
 const TURN := {Defs.MOVE_WHEELED: 3.6, Defs.MOVE_TRACKED: 2.4, Defs.MOVE_LEGGED: 4.5, Defs.MOVE_AIR: 2.2}
 const LEASH_AGGRESSIVE := 14.0
@@ -16,6 +16,7 @@ const BUILD_REACH := 3.0
 
 static func update(world: SimWorld, u: SimUnit, dt: float) -> void:
 	u.moving = false
+	u.work_id = -1
 	var o := u.current_order()
 	if o.is_empty():
 		_idle(world, u, dt)
@@ -38,6 +39,8 @@ static func update(world: SimWorld, u: SimUnit, dt: float) -> void:
 				_build(world, u, o, dt)
 			"repair":
 				_repair(world, u, o, dt)
+			"assist":
+				_assist(world, u, o, dt)
 			"survey":
 				_survey(world, u, o, dt)
 			_:
@@ -277,6 +280,7 @@ static func _build(world: SimWorld, u: SimUnit, o: Dictionary, dt: float) -> voi
 		site.stalled = why
 		return
 	site.stalled = ""
+	u.work_id = site.id
 	site.progress += dp
 	site.hp = minf(site.max_hp, site.hp + site.max_hp * dp * 0.95)
 	if world.tick_n % 5 == 0:
@@ -305,6 +309,36 @@ static func _repair(world: SimWorld, u: SimUnit, o: Dictionary, dt: float) -> vo
 	var cost := {"ore": b.def.cost.ore * 0.3, "rare": 0.0}
 	if world.armies[u.army].try_spend(cost, dp) == "":
 		b.hp = minf(b.max_hp, b.hp + b.max_hp * dp)
+		u.work_id = b.id
+
+
+## Assist a production building (Operation 002 #002): stand by in reach;
+## Production.update counts the constructor while the building is producing.
+## The order persists (also while the factory is idle) until replaced; a
+## damaged factory is repaired first.
+static func _assist(world: SimWorld, u: SimUnit, o: Dictionary, dt: float) -> void:
+	var b := world.get_entity(int(o.id)) as SimBuilding
+	if b == null or b.army != u.army or not b.built or not b.def.has("produces"):
+		finish(u)
+		return
+	if b.dist_to(u.pos) > BUILD_REACH:
+		if not o.has("ap"):
+			o["ap"] = approach_point(world, u, b)
+			o["tries"] = 0
+		if o.ap == Vector2.INF or int(o.tries) > 3:
+			world.notify(u.army, "%s cannot be reached for assistance" % b.def.name, b.pos, "error")
+			finish(u)
+			return
+		if go_to(world, u, o.ap, 0.4, dt) and b.dist_to(u.pos) > BUILD_REACH:
+			o["tries"] = int(o.tries) + 1
+			o["ap"] = approach_point(world, u, b)
+		return
+	o.erase("ap")
+	_face(u, b.pos, dt)
+	if b.assist_n > 0: # production ran earlier this tick and counted us
+		u.work_id = b.id
+	if b.hp < b.max_hp * 0.97 and world.time - b.last_hit_time > 3.0:
+		u.orders.push_front({"t": "repair", "id": b.id})
 
 
 # --- Movement ------------------------------------------------------------------
