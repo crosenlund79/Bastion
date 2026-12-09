@@ -5,7 +5,8 @@ extends RefCounted
 ## zone rules), so the AI plays by exactly the same rules as the player.
 ##
 ## issue(world, army, {"type": ..., ...}) -> bool
-##   move / amove {units, pos, queue}      attack {units, target, queue}
+##   move / amove {units, pos, queue, formation?}   formation = {shape, facing, width}
+##                                         attack {units, target, queue}
 ##   patrol {units, pos, queue}            guard {units, target, queue}
 ##   stop {units}  hold {units}            stance {units, stance}
 ##   build {units, building, tile, queue}  build_line {units, building, from, to, queue}
@@ -184,11 +185,23 @@ static func _move(world: SimWorld, army_i: int, cmd: Dictionary) -> bool:
 	var p: Vector2 = cmd.pos
 	p = p.clamp(Vector2(1, 1), Vector2(world.map.w - 2, world.map.h - 2))
 	var slots := Formation.slots(units, p)
+	var face := Vector2.ZERO
+	if cmd.has("formation"):
+		# Operation 002 #004: {shape, facing, width}; units turn to face on arrival.
+		var fm: Dictionary = cmd.formation
+		face = Vector2(fm.get("facing", Vector2(0, -1)))
+		var shape := String(fm.get("shape", "block"))
+		if not Formation.SHAPES.has(shape):
+			shape = "block"
+		slots = Formation.shaped_slots(world, units, p, face, clampf(float(fm.get("width", 0.0)), 0.0, 120.0), shape)
 	var fs := Formation.group_speed(units)
 	for u in units:
 		if u.type == "survey":
 			u.auto_survey = false
-		_give(u, {"t": cmd.type, "p": slots[u.id], "fs": fs}, cmd.get("queue", false))
+		var o := {"t": cmd.type, "p": slots[u.id], "fs": fs}
+		if face != Vector2.ZERO and not u.is_air():
+			o["face"] = face.normalized()
+		_give(u, o, cmd.get("queue", false))
 	return true
 
 

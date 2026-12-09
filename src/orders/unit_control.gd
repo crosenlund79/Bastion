@@ -24,11 +24,13 @@ static func update(world: SimWorld, u: SimUnit, dt: float) -> void:
 		match o.t:
 			"move":
 				if go_to(world, u, o.p, 0.5 if not u.is_air() else 1.0, dt, o.get("fs", 0.0)):
-					finish(u)
+					if _turned(u, o, dt):
+						finish(u)
 			"amove":
 				if not _engage(world, u, dt, u.vision + 1.0, u.pos, 999.0):
 					if go_to(world, u, o.p, 0.8, dt, o.get("fs", 0.0)):
-						finish(u)
+						if _turned(u, o, dt):
+							finish(u)
 			"attack":
 				_attack(world, u, o, dt)
 			"patrol":
@@ -47,6 +49,15 @@ static func update(world: SimWorld, u: SimUnit, dt: float) -> void:
 				finish(u)
 	if not u.is_air() and (world.tick_n + u.id) % 2 == 0:
 		_separate(world, u)
+
+
+## Formation facing on arrival (move orders with "face"): true once turned.
+static func _turned(u: SimUnit, o: Dictionary, dt: float) -> bool:
+	if not o.has("face"):
+		return true
+	var f: Vector2 = o.face
+	_face(u, u.pos + f, dt)
+	return absf(angle_difference(u.facing, f.angle())) < 0.12 or u.orders.size() > 1
 
 
 static func finish(u: SimUnit) -> void:

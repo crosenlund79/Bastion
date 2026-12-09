@@ -208,6 +208,42 @@ func test_x_cycles_stance_for_all_selected_units() -> void:
 	m.hud._refresh_commands()
 	var found := false
 	for c in m.hud._cmd_grid.get_children():
-		if c is Button and c.text.begins_with("Stance X") and c.text.contains("AGGRESSIVE"):
+		if c is Button and c.text.begins_with("Stance X") and c.text.contains("Aggressive"):
 			found = true
 	assert_true(found, "card shows the active stance")
+
+
+func test_right_drag_previews_and_commits_a_formation() -> void:
+	var w := m.world
+	var ids: Array = []
+	for i in 6:
+		ids.append(w.spawn_unit(0, "light_tank", SimFixture.toward_centre(w, 0, 8) + Vector2(i * 1.5, 0)).id)
+	m.controller.set_selection(ids)
+	var c := SimFixture.toward_centre(w, 0, 26)
+	m.cam.snap(c, 60.0)
+	await wait_process_frames(2)
+	var a3 := Vector3(c.x - 6, m.view.ground_h(c), c.y)
+	var b3 := Vector3(c.x + 6, m.view.ground_h(c), c.y)
+	var sa := m.cam.camera.unproject_position(a3)
+	var sb := m.cam.camera.unproject_position(b3)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_RIGHT
+	ev.pressed = true
+	ev.position = sa
+	m.controller._unhandled_input(ev)
+	# Simulate the pointer moving to the end of the line.
+	m.controller.hover_ground = b3
+	m.controller._update_form_drag()
+	assert_true(m.controller.form_drag, "drag becomes a formation")
+	assert_eq(m.controller.form_preview.size(), 6, "preview for every unit")
+	_key(KEY_N)
+	assert_eq(m.controller.formation_shape, "column", "N cycles the shape")
+	var ev2 := InputEventMouseButton.new()
+	ev2.button_index = MOUSE_BUTTON_RIGHT
+	ev2.pressed = false
+	ev2.position = sb
+	m.controller._unhandled_input(ev2)
+	assert_false(m.controller.form_drag)
+	var u := w.get_entity(ids[0]) as SimUnit
+	assert_eq(u.current_order().get("t", ""), "move")
+	assert_true(u.current_order().has("face"), "formation move")

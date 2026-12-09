@@ -40,6 +40,18 @@ var _last_group := -1
 var box_rect := Rect2()           ## for HUD drawing
 var hover_ground = null           ## Vector3 or null
 var hover_entity: SimEntity = null
+## Drag formations (Operation 002 #004): right drag defines the front line.
+var formation_shape := "line"
+var _rpressing := false
+var _rpress_ground = null         ## Vector2 ground point where the right button went down
+var _rpress_screen := Vector2.ZERO
+var _rpress_shift := false
+var form_drag := false            ## a formation drag is in progress (preview shown)
+var form_a := Vector2.ZERO
+var form_b := Vector2.ZERO
+var form_preview := {}            ## unit id -> slot (preview)
+var _q_down := false              ## keyboard mode: Q is acting as the right button
+const FORM_DRAG_MIN := 1.5        ## tiles of drag before it becomes a formation
 
 
 func setup(m: Match) -> void:
@@ -111,6 +123,7 @@ func _process(_dt: float) -> void:
 	if KeyboardMode.enabled and _pressing:
 		_track_key_drag(mp)
 	hover_ground = cam.ground_point(mp)
+	_update_form_drag()
 	hover_entity = null
 	if not _over_ui(mp):
 		hover_entity = view.pick(cam.camera, mp)
@@ -197,12 +210,16 @@ func _keyboard_input(ev: InputEvent) -> bool:
 			return true
 		KEY_Q:
 			if not k.pressed:
+				if _q_down:
+					_q_down = false
+					_emulate_button(MOUSE_BUTTON_RIGHT, k)
 				return true
 			if focus != null:
 				if focus.has_meta("secondary") and not (focus as BaseButton).disabled:
 					(focus.get_meta("secondary") as Callable).call()
 				return true
 			if not match_.hud.modal_open():
+				_q_down = true
 				_emulate_button(MOUSE_BUTTON_RIGHT, k)
 			return true
 		KEY_TAB:
@@ -277,11 +294,71 @@ func _mouse_button(mb: InputEventMouseButton) -> void:
 			_box_select(Rect2(_press_pos, mb.position - _press_pos).abs(), mb.shift_pressed)
 		else:
 			_click_select(mb.position, mb.shift_pressed, mb.ctrl_pressed, mb.double_click)
-	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-		if mode != "":
-			cancel_mode()
+	elif mb.button_index == MOUSE_BUTTON_RIGHT:
+		if mb.pressed:
+			if mode != "":
+				cancel_mode()
+				return
+			if selected_units().is_empty():
+				_context_order(mb.position, mb.shift_pressed)
+				return
+			# Orders go out on release, so a drag can become a formation.
+			_rpressing = true
+			_rpress_screen = mb.position
+			_rpress_shift = mb.shift_pressed
+			var g = cam.ground_point(mb.position)
+			_rpress_ground = Vector2(g.x, g.z) if g != null else null
+			form_drag = false
 			return
-		_context_order(mb.position, mb.shift_pressed)
+		if not _rpressing:
+			return
+		_rpressing = false
+		if form_drag:
+			_commit_formation(mb.shift_pressed or _rpress_shift)
+		else:
+			_context_order(_rpress_screen if KeyboardMode.enabled else mb.position, mb.shift_pressed or _rpress_shift)
+		form_drag = false
+		form_preview = {}
+
+
+## Right button held: once the pointer has moved FORM_DRAG_MIN tiles over the
+## ground, the drag is a formation front line with a live slot preview.
+func _update_form_drag() -> void:
+	if not _rpressing or _rpress_ground == null:
+		return
+	var units := selected_units()
+	if units.is_empty() or hover_ground == null:
+		return
+	var a: Vector2 = _rpress_ground
+	var b := Vector2(hover_ground.x, hover_ground.z)
+	if not form_drag and a.distance_to(b) < FORM_DRAG_MIN:
+		return
+	form_drag = true
+	form_a = a
+	form_b = b
+	var face := Formation.drag_facing(units, a, b)
+	form_preview = Formation.shaped_slots(world, units, (a + b) * 0.5, face, a.distance_to(b), formation_shape)
+
+
+func _commit_formation(queue: bool) -> void:
+	var units := selected_units()
+	if units.is_empty():
+		return
+	var face := Formation.drag_facing(units, form_a, form_b)
+	match_.issue({"type": "move", "units": selected_ids_of(units), "pos": (form_a + form_b) * 0.5, "queue": queue,
+		"formation": {"shape": formation_shape, "facing": face, "width": form_a.distance_to(form_b)}})
+	match_.audio.play("ack")
+	_marker((form_a + form_b) * 0.5, Color(0.4, 1.0, 0.4))
+
+
+## N / card button: Line -> Column -> Wedge -> Block.
+func cycle_formation() -> void:
+	var i := Formation.SHAPES.find(formation_shape)
+	formation_shape = Formation.SHAPES[(i + 1) % Formation.SHAPES.size()]
+	match_.hud.message("Formation: %s (right drag to place)" % Formation.SHAPE_NAMES[formation_shape], "info")
+	match_.audio.play("click")
+	if form_drag:
+		_update_form_drag()
 
 
 func _click_select(p: Vector2, add: bool, same_type: bool, dbl: bool) -> void:
@@ -665,6 +742,8 @@ func _key(k: InputEventKey) -> void:
 					match_.issue({"type": "hold", "units": ids})
 				KEY_X:
 					cycle_stance()
+				KEY_N:
+					cycle_formation()
 
 
 ## Z (Operation 002 #003): every own unit (or structure) of the selected

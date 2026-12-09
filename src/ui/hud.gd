@@ -599,6 +599,8 @@ func _refresh_commands() -> void:
 			cons = cons or u.is_constructor()
 			survey = survey or u.type == "survey"
 		cmds.append(["Select type Z", "", "Select every unit of the selected type(s) across the battlefield.\nShift+Z adds them to the selection.", true, func(): ctl.select_all_of_type()])
+		if units.any(func(u): return not u.is_constructor() and not u.is_harvester()):
+			cmds.append(["Formation N\n" + Formation.SHAPE_NAMES[ctl.formation_shape], "", "Right drag to place the selection in formation: the drag sets the front's width and facing (preview shown).\nClick or press N to cycle Line → Column → Wedge → Block.\nA plain right click keeps the automatic group formation.", true, func(): ctl.cycle_formation()])
 		cmds.append(["Stop S", "", "Cancel all orders.", true, func(): match_.issue({"type": "stop", "units": ctl.selected_ids_of(ctl.selected_units())})])
 		cmds.append(["Hold H", "", "Hold position: engage only what comes into range.", true, func(): match_.issue({"type": "hold", "units": ctl.selected_ids_of(ctl.selected_units())})])
 		cmds.append(["Patrol P", "", "Patrol between here and a point (Shift adds waypoints).", true, func(): ctl.set_mode("patrol")])
@@ -606,7 +608,7 @@ func _refresh_commands() -> void:
 		if armed:
 			cmds.append(["Attack-move A", "", "Move, engaging enemies met on the way.", true, func(): ctl.set_mode("amove")])
 			var st := _stance_of(units)
-			cmds.append(["Stance X\n" + st.to_upper(), "", "Active stance: %s. Click or press X to cycle:\nAggressive — engage and pursue enemies in sight.\nDefensive — engage in range, return to post.\nHold fire — never open fire.\nHold position (H) is a separate command." % st,
+			cmds.append(["Stance X\n" + st, "", "Active stance: %s. Click or press X to cycle:\nAggressive — engage and pursue enemies in sight.\nDefensive — engage in range, return to post.\nHold fire — never open fire.\nHold position (H) is a separate command." % st,
 				true, func(): ctl.cycle_stance()])
 		var harv: Array = units.filter(func(u): return u.is_harvester())
 		if not harv.is_empty():
@@ -662,9 +664,14 @@ func _refresh_commands() -> void:
 	for c in _cmd_grid.get_children():
 		c.queue_free()
 	var made: Array = []
+	# Fit the card: 5 columns of 60 px rows, tighter when there are more buttons.
+	var cols := 5 if cmds.size() <= 15 else 6
+	var rows := maxi(1, ceili(float(cmds.size()) / cols))
+	_cmd_grid.columns = cols
+	var bsize := Vector2(floorf((408.0 - 4.0 * (cols - 1)) / cols), minf(60.0, floorf((222.0 - 4.0 * (rows - 1)) / rows)))
 	for c in cmds:
 		var bt := Button.new()
-		bt.custom_minimum_size = Vector2(78, 60)
+		bt.custom_minimum_size = bsize
 		_focusable(bt)
 		bt.tooltip_text = c[2]
 		bt.disabled = not c[3]

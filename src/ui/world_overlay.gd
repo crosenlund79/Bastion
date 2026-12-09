@@ -65,6 +65,8 @@ func _draw() -> void:
 	# Waypoints of selected own units.
 	for u in ctl.selected_units():
 		_waypoints(u)
+	if ctl.form_drag:
+		_draw_formation(ctl)
 	# Selected production buildings: link every assisting constructor.
 	for e in ctl.selected_entities():
 		if e is SimBuilding and e.army == pl and e.def.has("produces"):
@@ -206,6 +208,41 @@ func _waypoints(u: SimUnit) -> void:
 				draw_line(_sp(prev), _sp(q), col, 1.5)
 				draw_circle(_sp(q), 3.0, col)
 			prev = q
+
+
+## Drag formation preview (Operation 002 #004): the front line, the facing and
+## a marker on every unit's intended position.
+func _draw_formation(ctl: PlayerController) -> void:
+	var view := match_.view
+	var a := Vector3(ctl.form_a.x, view.ground_h(ctl.form_a) + 0.15, ctl.form_a.y)
+	var b := Vector3(ctl.form_b.x, view.ground_h(ctl.form_b) + 0.15, ctl.form_b.y)
+	var col := Color(0.45, 1.0, 0.55, 0.9)
+	if not _behind(a) and not _behind(b):
+		draw_line(_sp(a), _sp(b), col, 2.5)
+		var units := ctl.selected_units()
+		var face := Formation.drag_facing(units, ctl.form_a, ctl.form_b)
+		var m2 := (ctl.form_a + ctl.form_b) * 0.5
+		var m3 := Vector3(m2.x, view.ground_h(m2) + 0.15, m2.y)
+		var tip2 := m2 + face * 3.0
+		var tip3 := Vector3(tip2.x, view.ground_h(tip2) + 0.15, tip2.y)
+		if not _behind(tip3):
+			var s0 := _sp(m3)
+			var s1 := _sp(tip3)
+			draw_line(s0, s1, col, 2.0)
+			var d := (s1 - s0).normalized()
+			draw_colored_polygon(PackedVector2Array([s1 + d * 6, s1 + d.orthogonal() * 6, s1 - d.orthogonal() * 6]), col)
+		var lbl := "%s · %d units · N: change formation" % [Formation.SHAPE_NAMES[ctl.formation_shape], units.size()]
+		draw_string(get_theme_default_font(), _sp(m3) + Vector2(12, 24), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+	for id in ctl.form_preview:
+		var p: Vector2 = ctl.form_preview[id]
+		var u := match_.world.get_entity(id)
+		var p3 := Vector3(p.x, view.ground_h(p) + 0.1, p.y)
+		if _behind(p3) or u == null:
+			continue
+		var s := _sp(p3)
+		var r := 5.0 if u is SimUnit and not u.is_air() else 4.0
+		draw_arc(s, r, 0, TAU, 12, Color(0.45, 1.0, 0.55, 0.85), 1.5)
+		draw_circle(s, 1.6, Color(0.45, 1.0, 0.55, 0.85))
 
 
 func _draw_link_hint(ctl: PlayerController) -> void:

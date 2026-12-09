@@ -24,4 +24,27 @@ static func run(m: Match, name: String) -> Vector2:
 			Commands.issue(w, p, {"type": "produce", "building": f.id, "unit": "heavy_tank", "count": 5})
 			m.controller.set_selection([f.id])
 			return f.pos
+		"formation":
+			var c := SimFixture.toward_centre(w, p, 30)
+			var t := w.nav.nearest_open(Defs.MOVE_TRACKED, Vector2i(int(c.x), int(c.y)), 20)
+			c = Vector2(t.x + 0.5, t.y + 0.5)
+			var a_ids: Array = []
+			var types := ["heavy_tank", "heavy_tank", "mech", "light_tank", "light_tank", "light_tank", "light_tank", "aa_vehicle", "artillery", "artillery"]
+			for i in types.size():
+				a_ids.append(w.spawn_unit(p, types[i], SimFixture.toward_centre(w, p, 14) + Vector2((i % 5) * 1.8, (i / 5) * 1.8)).id)
+			Commands.issue(w, p, {"type": "move", "units": a_ids, "pos": c + Vector2(-9, -4),
+				"formation": {"shape": "wedge", "facing": (c - SimFixture.base(w, p)).normalized(), "width": 9.0}})
+			var b_ids: Array = []
+			for i in 12:
+				b_ids.append(w.spawn_unit(p, "light_tank" if i < 8 else "heavy_tank", c + Vector2(6 + (i % 4) * 1.8, 6 + (i / 4) * 1.8)).id)
+			m.controller.set_selection(b_ids)
+			var units: Array = m.controller.selected_units()
+			var fa := c + Vector2(-1, -10)
+			var fb := c + Vector2(13, -14)
+			m.controller.form_drag = true
+			m.controller.form_a = fa
+			m.controller.form_b = fb
+			m.controller.formation_shape = "line"
+			m.controller.form_preview = Formation.shaped_slots(w, units, (fa + fb) * 0.5, Formation.drag_facing(units, fa, fb), fa.distance_to(fb), "line")
+			return c
 	return SimFixture.base(w, p)
