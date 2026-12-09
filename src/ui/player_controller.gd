@@ -51,6 +51,16 @@ var form_a := Vector2.ZERO
 var form_b := Vector2.ZERO
 var form_preview := {}            ## unit id -> slot (preview)
 var _q_down := false              ## keyboard mode: Q is acting as the right button
+## Paving placement (Operation 002 #010).
+const PAVE_TOOLS := ["area", "road", "outline"]
+const ROAD_WIDTH := 3
+var pave_tool := "area"
+var pave_pts: Array = []          ## road / outline points (tiles)
+var _pave_start := Vector2i(-1, -1)
+var _pave_cur := Vector2i(-1, -1)
+var _pave_sig := ""
+var pave_info := {}               ## {text, n, blocked} for the overlay label
+var pave_closed := false          ## outline closed: waiting for Fill / Outline choice
 const FORM_DRAG_MIN := 1.5        ## tiles of drag before it becomes a formation
 
 
@@ -124,6 +134,8 @@ func _process(_dt: float) -> void:
 		_track_key_drag(mp)
 	hover_ground = cam.ground_point(mp)
 	_update_form_drag()
+	if mode == "pave":
+		_update_pave_preview()
 	hover_entity = null
 	if not _over_ui(mp):
 		hover_entity = view.pick(cam.camera, mp)
@@ -142,7 +154,7 @@ func _track_key_drag(mp: Vector2) -> void:
 		_press_pos = cam.unproject(_press_ground)
 	if mp.distance_to(_press_pos) > DRAG_PX:
 		_dragging = true
-	box_rect = Rect2(_press_pos, mp - _press_pos).abs() if _dragging and mode != "build" else Rect2()
+	box_rect = Rect2(_press_pos, mp - _press_pos).abs() if _dragging and mode != "build" and mode != "pave" else Rect2()
 
 
 ## Keyboard-only test mode: Space pauses even while a button has focus (a
@@ -179,7 +191,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			var mm := ev as InputEventMouseMotion
 			if mm.position.distance_to(_press_pos) > DRAG_PX:
 				_dragging = true
-			if _dragging and mode != "build":
+			if _dragging and mode != "build" and mode != "pave":
 				box_rect = Rect2(_press_pos, mm.position - _press_pos).abs()
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		_key(ev)
@@ -276,6 +288,8 @@ func _mouse_button(mb: InputEventMouseButton) -> void:
 			_pressing = true
 			_dragging = false
 			_press_pos = mb.position
+			if mode == "pave":
+				_pave_start = _pave_tile_at(mb.position)
 			if mode == "build" and (build_type == "wall" or build_type == "pylon"):
 				_line_start = _ghost_tile
 			return
@@ -286,6 +300,9 @@ func _mouse_button(mb: InputEventMouseButton) -> void:
 		box_rect = Rect2()
 		if mode == "build":
 			_place(mb.shift_pressed, was_drag)
+			return
+		if mode == "pave":
+			_pave_click(mb.position, mb.shift_pressed, mb.double_click)
 			return
 		if mode != "":
 			_mode_click(mb.position, mb.shift_pressed)
@@ -526,6 +543,13 @@ func _release_focus() -> void:
 
 
 func cancel_mode() -> void:
+	if mode == "pave":
+		pave_pts.clear()
+		pave_closed = false
+		pave_info = {}
+		_pave_sig = ""
+		view.pave_preview = {}
+		match_.hud.hide_pave_choice()
 	mode = ""
 	build_type = ""
 	_line_start = Vector2i(-1, -1)
@@ -566,6 +590,153 @@ func _mode_click(p: Vector2, queue: bool) -> void:
 	if ok:
 		match_.audio.play("ack")
 	if not queue:
+		cancel_mode()
+
+
+# --- paving (Operation 002 #010) ---------------------------------------------------------
+
+## B / card button: enter paving; again cycles the tool Area -> Road -> Outline.
+func begin_pave() -> void:
+	if not selected_units().any(func(u): return u.is_constructor()):
+		return
+	if mode == "pave":
+		pave_tool = PAVE_TOOLS[(PAVE_TOOLS.find(pave_tool) + 1) % PAVE_TOOLS.size()]
+		pave_pts.clear()
+		pave_closed = false
+		match_.hud.hide_pave_choice()
+	else:
+		cancel_mode()
+		mode = "pave"
+	_pave_sig = ""
+	view.terrain.set_grid(0.35)
+	match_.hud.set_cursor_hint("pave")
+	_release_focus()
+
+
+func _pave_tile_at(p: Vector2) -> Vector2i:
+	var g = cam.ground_point(p)
+	if g == null:
+		return Vector2i(-1, -1)
+	return Vector2i(floori(g.x), floori(g.z))
+
+
+## Tiles the current tool would pave with the pointer at `cur`.
+func pave_shape(cur: Vector2i) -> Array:
+	match pave_tool:
+		"area":
+			if _pressing and _pave_start.x >= 0:
+				return Paving.rect_tiles(_pave_start, cur)
+			return [cur]
+		"road":
+			var pts := pave_pts.duplicate()
+			pts.append(cur)
+			if pts.size() == 1:
+				pts.append(cur)
+			return Paving.corridor_tiles(pts, ROAD_WIDTH)
+		"outline":
+			if pave_closed:
+				return Paving.fill_tiles(pave_pts)
+			var pts := pave_pts.duplicate()
+			if pts.size() >= 3 and Vector2(cur).distance_to(Vector2(pts[0])) <= 1.5:
+				return Paving.fill_tiles(pts) # about to close: show the fill
+			pts.append(cur)
+			if pts.size() == 1:
+				pts.append(cur)
+			return Paving.corridor_tiles(pts, 1)
+	return []
+
+
+func _update_pave_preview() -> void:
+	var cur := _pave_tile_at(pointer())
+	if cur.x < 0 and not pave_closed:
+		return
+	var sig := "%s|%s|%s|%s|%s|%d" % [pave_tool, cur, _pressing, pave_pts, pave_closed, world.pave_version]
+	if sig == _pave_sig:
+		return
+	_pave_sig = sig
+	_pave_cur = cur
+	var tiles := pave_shape(cur)
+	var valid := Paving.valid_tiles(world, player(), tiles)
+	var vs := {}
+	for t in valid:
+		vs[t] = true
+	var blocked: Array = tiles.filter(func(t): return not vs.has(t))
+	view.pave_preview = {"valid": valid, "blocked": blocked, "sig": sig}
+	var cost := Paving.cost_of(valid.size())
+	var cons := selected_units().filter(func(u): return u.is_constructor()).size()
+	var secs := valid.size() * Defs.PAVE_TIME / maxf(1.0, cons)
+	var what: String = {"area": "Area", "road": "Road", "outline": "Outline"}[pave_tool]
+	if pave_tool == "area" and _pressing and _pave_start.x >= 0:
+		what += " %d×%d" % [absi(cur.x - _pave_start.x) + 1, absi(cur.y - _pave_start.y) + 1]
+	var text := "%s · %d tiles · %s · ~%ds with %d constructor%s" % [what, valid.size(), UiTheme.fmt_cost(cost), int(secs), cons, "" if cons == 1 else "s"]
+	if not blocked.is_empty():
+		text += " · %d blocked" % blocked.size()
+	if valid.size() > Defs.PAVE_MAX_TILES:
+		text += " · TOO LARGE (max %d)" % Defs.PAVE_MAX_TILES
+	pave_info = {"text": text, "n": valid.size(), "blocked": blocked.size()}
+
+
+func _pave_click(p: Vector2, keep: bool, dbl: bool) -> void:
+	var cur := _pave_tile_at(p)
+	if cur.x < 0 or pave_closed:
+		return
+	match pave_tool:
+		"area":
+			var tiles := Paving.rect_tiles(_pave_start if _pave_start.x >= 0 else cur, cur)
+			_pave_start = Vector2i(-1, -1)
+			commit_pave(tiles, keep)
+		"road":
+			if not pave_pts.is_empty() and (dbl or cur == pave_pts[-1]):
+				commit_pave(Paving.corridor_tiles(pave_pts, ROAD_WIDTH), keep)
+				return
+			pave_pts.append(cur)
+		"outline":
+			if pave_pts.size() >= 3 and Vector2(cur).distance_to(Vector2(pave_pts[0])) <= 1.5:
+				pave_closed = true
+				_pave_sig = ""
+				var fill := Paving.valid_tiles(world, player(), Paving.fill_tiles(pave_pts))
+				var line := Paving.valid_tiles(world, player(), Paving.outline_tiles(pave_pts))
+				match_.hud.show_pave_choice(fill.size(), line.size(),
+					func(): commit_pave(Paving.fill_tiles(pave_pts), false),
+					func(): commit_pave(Paving.outline_tiles(pave_pts), false),
+					cancel_mode)
+				return
+			if not pave_pts.is_empty() and (dbl or cur == pave_pts[-1]):
+				commit_pave(Paving.corridor_tiles(pave_pts, 1), keep) # open outline: a path
+				return
+			pave_pts.append(cur)
+	_pave_sig = ""
+
+
+## Enter: finish a road / open outline.
+func finish_pave() -> void:
+	if mode != "pave" or pave_pts.size() < 1:
+		return
+	if pave_tool == "road":
+		commit_pave(Paving.corridor_tiles(pave_pts + ([pave_pts[0]] if pave_pts.size() == 1 else []), ROAD_WIDTH), false)
+	elif pave_tool == "outline" and not pave_closed:
+		commit_pave(Paving.corridor_tiles(pave_pts + ([pave_pts[0]] if pave_pts.size() == 1 else []), 1), false)
+
+
+## Commit a blueprint; the selected constructors start on it.
+func commit_pave(tiles: Array, keep: bool = false) -> void:
+	var valid := Paving.valid_tiles(world, player(), tiles)
+	if valid.is_empty():
+		match_.hud.message("Nothing to pave there (explored open ground only; not under structures or deposits)", "error")
+		match_.audio.play("error")
+	elif valid.size() > Defs.PAVE_MAX_TILES:
+		match_.hud.message("Blueprint too large: %d tiles (max %d)" % [valid.size(), Defs.PAVE_MAX_TILES], "error")
+		match_.audio.play("error")
+	else:
+		var cons := selected_ids_of(selected_units().filter(func(u): return u.is_constructor()))
+		if match_.issue({"type": "pave", "units": cons, "tiles": valid}):
+			match_.audio.play("place")
+			match_.hud.message("Paving blueprint: %d tiles, %s — constructors lay it automatically" % [valid.size(), UiTheme.fmt_cost(Paving.cost_of(valid.size()))], "info")
+	pave_pts.clear()
+	pave_closed = false
+	_pave_sig = ""
+	match_.hud.hide_pave_choice()
+	if not keep:
 		cancel_mode()
 
 
@@ -744,6 +915,10 @@ func _key(k: InputEventKey) -> void:
 					cycle_stance()
 				KEY_N:
 					cycle_formation()
+				KEY_B:
+					begin_pave()
+				KEY_ENTER, KEY_KP_ENTER:
+					finish_pave()
 
 
 ## Z (Operation 002 #003): every own unit (or structure) of the selected

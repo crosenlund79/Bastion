@@ -261,7 +261,19 @@ const HARVEST_CROWD_PENALTY := 4.0
 ## speed. Materials drain at the same higher rate; the total cost of a unit is
 ## unchanged. 0 = no cap on the number of assisting constructors.
 const FACTORY_ASSIST_RATE := 0.5
-const FACTORY_ASSIST_MAX := 0   ## tiles of extra distance per harvester beyond half a deposit's slots
+const FACTORY_ASSIST_MAX := 0
+## Paving (Operation 002 #010): cost and constructor time per tile, and the
+## ground-vehicle speed multiplier on paved tiles (path cost is its inverse).
+const PAVE_COST := {"ore": 5.0, "rare": 0.0}
+const PAVE_TIME := 0.8
+const PAVE_SPEED_MULT := 1.35
+const PAVE_MAX_TILES := 3000      ## largest single blueprint
+## Constructor Auto Assist (Operation 002 #011): idle constructors with Auto
+## Assist on join committed work within AUTO_ASSIST_RANGE tiles, but only while
+## the army holds more than AUTO_ASSIST_RESERVE (they drop auto work below
+## half of it), so automation never drains the economy.
+const AUTO_ASSIST_RANGE := 36.0
+const AUTO_ASSIST_RESERVE := {"ore": 400.0}   ## tiles of extra distance per harvester beyond half a deposit's slots
 
 const START_RESOURCES := {"ore": 4000.0, "rare": 0.0}
 

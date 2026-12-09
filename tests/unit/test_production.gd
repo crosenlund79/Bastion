@@ -12,6 +12,9 @@ func before_each() -> void:
 	a.res.ore = 20000.0
 	SimFixture.build_near(w, 0, "power_plant", SimFixture.toward_centre(w, 0, -8))
 	f = SimFixture.build_near(w, 0, "factory", SimFixture.toward_centre(w, 0, 13))
+	# Starting constructors would auto-assist the factory (Operation 002 #011).
+	for c in w.army_units(0, "constructor"):
+		c.auto_assist = false
 
 
 func test_light_tank_produced_and_paid_for() -> void:

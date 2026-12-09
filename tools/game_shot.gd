@@ -17,6 +17,7 @@ var _select := ""
 var _help := false
 var _focus := -1
 var _stage := ""
+var _mouse := Vector2(-1, -1)
 
 
 func _initialize() -> void:
@@ -49,6 +50,9 @@ func _initialize() -> void:
 			KeyboardMode.enabled = true
 		elif a.begins_with("--focus="):
 			_focus = int(a.substr(8))
+		elif a.begins_with("--mouse="):
+			var mp: Array = Array(a.substr(8).split(",")).map(func(x): return float(x))
+			_mouse = Vector2(mp[0], mp[1])
 		elif a.begins_with("--stage="):
 			_stage = a.substr(8)
 			opts.erase("ai_vs_ai")
@@ -87,6 +91,8 @@ func _initialize() -> void:
 
 func _process(_dt: float) -> bool:
 	_n += 1
+	if _mouse.x >= 0:
+		root.warp_mouse(_mouse)
 	if _n == 3 and _focus >= 0:
 		_m.hud._refresh_commands()
 		var b: Control = _m.hud._cmd_grid.get_child(mini(_focus, _m.hud._cmd_grid.get_child_count() - 1))

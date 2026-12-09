@@ -67,6 +67,20 @@ func _draw() -> void:
 		_waypoints(u)
 	if ctl.form_drag:
 		_draw_formation(ctl)
+	if ctl.mode == "pave" and not ctl.pave_info.is_empty():
+		var pp := ctl.pointer() + Vector2(18, 28)
+		var font := get_theme_default_font()
+		var txt: String = ctl.pave_info.text
+		var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		draw_rect(Rect2(pp - Vector2(6, 16), sz + Vector2(12, 8)), Color(0, 0, 0, 0.6))
+		draw_string(font, pp, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.6, 1.0, 0.7) if int(ctl.pave_info.n) > 0 else Color(1, 0.5, 0.4))
+		# Road / outline points placed so far.
+		var view2 := match_.view
+		for k in ctl.pave_pts.size():
+			var t: Vector2i = ctl.pave_pts[k]
+			var p3 := Vector3(t.x + 0.5, view2.ground_h(Vector2(t.x + 0.5, t.y + 0.5)) + 0.2, t.y + 0.5)
+			if not _behind(p3):
+				draw_circle(_sp(p3), 6.0 if k == 0 else 4.0, Color(1.0, 0.85, 0.3, 0.95))
 	# Selected production buildings: link every assisting constructor.
 	for e in ctl.selected_entities():
 		if e is SimBuilding and e.army == pl and e.def.has("produces"):

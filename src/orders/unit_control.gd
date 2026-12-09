@@ -7,6 +7,7 @@ extends RefCounted
 ## Order dictionaries ("t" = type):
 ##   move {p, fs}   amove {p, fs}   attack {id}   patrol {pts, i}   guard {id}
 ##   build {site}   repair {id}     survey {pts, i}   assist {id} (production)
+##   pave {job, tile, prog} (Paving)   any order may carry "auto" (Auto Assist)
 
 const TURN := {Defs.MOVE_WHEELED: 3.6, Defs.MOVE_TRACKED: 2.4, Defs.MOVE_LEGGED: 4.5, Defs.MOVE_AIR: 2.2}
 const LEASH_AGGRESSIVE := 14.0
@@ -17,7 +18,11 @@ const BUILD_REACH := 3.0
 static func update(world: SimWorld, u: SimUnit, dt: float) -> void:
 	u.moving = false
 	u.work_id = -1
+	u.work_tile = Vector2i(-1, -1)
 	var o := u.current_order()
+	if o.get("auto", false) and u.is_constructor() and (world.tick_n + u.id) % 10 == 3 and AutoAssist.should_drop(world, u, o):
+		finish(u)
+		o = u.current_order()
 	if o.is_empty():
 		_idle(world, u, dt)
 	else:
@@ -43,6 +48,8 @@ static func update(world: SimWorld, u: SimUnit, dt: float) -> void:
 				_repair(world, u, o, dt)
 			"assist":
 				_assist(world, u, o, dt)
+			"pave":
+				Paving.work(world, u, o, dt)
 			"survey":
 				_survey(world, u, o, dt)
 			_:
@@ -78,6 +85,8 @@ static func _idle(world: SimWorld, u: SimUnit, dt: float) -> void:
 	if u.is_constructor():
 		if (world.tick_n + u.id) % 10 == 0:
 			_auto_repair(world, u)
+			if u.orders.is_empty() and u.auto_assist:
+				AutoAssist.find_work(world, u)
 		return
 	if u.type == "survey":
 		if u.auto_survey and (world.tick_n + u.id) % 10 == 0:

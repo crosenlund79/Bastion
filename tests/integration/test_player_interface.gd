@@ -247,3 +247,64 @@ func test_right_drag_previews_and_commits_a_formation() -> void:
 	var u := w.get_entity(ids[0]) as SimUnit
 	assert_eq(u.current_order().get("t", ""), "move")
 	assert_true(u.current_order().has("face"), "formation move")
+
+
+# --- Operation 002 #010 / #011 ---------------------------------------------------------
+
+func _screen_of(p: Vector2) -> Vector2:
+	return m.cam.camera.unproject_position(Vector3(p.x, m.view.ground_h(p), p.y))
+
+
+func test_pave_area_and_outline_through_the_controller() -> void:
+	var w := m.world
+	w.armies[0].res.ore = 20000.0
+	var cons: Array = w.army_units(0, "constructor")
+	m.controller.set_selection(cons.map(func(u): return u.id))
+	var c := SimFixture.toward_centre(w, 0, 10)
+	for i in 5:
+		m._tick() # fog: explore around the base
+	m.cam.snap(c, 40.0)
+	await wait_process_frames(3)
+	_key(KEY_B)
+	assert_eq(m.controller.mode, "pave")
+	assert_eq(m.controller.pave_tool, "area")
+	# Drag a rectangle.
+	var a := _screen_of(c + Vector2(-3, -2))
+	var b := _screen_of(c + Vector2(3, 2))
+	var ev := InputEventMouseButton.new()
+	ev.button_index = MOUSE_BUTTON_LEFT
+	ev.pressed = true
+	ev.position = a
+	m.controller._unhandled_input(ev)
+	var mm := InputEventMouseMotion.new()
+	mm.position = b
+	m.controller._unhandled_input(mm)
+	var ev2 := InputEventMouseButton.new()
+	ev2.button_index = MOUSE_BUTTON_LEFT
+	ev2.pressed = false
+	ev2.position = b
+	m.controller._unhandled_input(ev2)
+	assert_eq(w.pave_jobs.size(), 1, "area committed as one blueprint")
+	assert_eq(m.controller.mode, "", "placement ends without Shift")
+	assert_eq(cons[0].current_order().get("t", ""), "pave")
+	# Outline tool: closing it offers Fill Area.
+	_key(KEY_B)
+	_key(KEY_B)
+	_key(KEY_B)
+	assert_eq(m.controller.pave_tool, "outline")
+	var base := c + Vector2(8, 6)
+	m.controller.pave_pts = [Vector2i(base), Vector2i(base) + Vector2i(5, 0), Vector2i(base) + Vector2i(5, 5), Vector2i(base) + Vector2i(0, 5)]
+	m.controller.pave_closed = true
+	var fill := Paving.fill_tiles(m.controller.pave_pts)
+	m.controller.commit_pave(fill)
+	assert_eq(w.pave_jobs.size(), 2, "filled outline committed")
+	assert_gt((w.pave_jobs[1].tiles as Array).size(), 0)
+	# Auto Assist toggle from the card.
+	m.hud._refresh_commands()
+	var toggled := false
+	for btn in m.hud._cmd_grid.get_children():
+		if btn is Button and btn.text.begins_with("Auto Assist"):
+			btn.pressed.emit()
+			toggled = true
+	assert_true(toggled)
+	assert_false(cons[0].auto_assist, "Auto Assist switched off")

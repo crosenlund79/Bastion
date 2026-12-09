@@ -22,6 +22,7 @@ var fog_texture: ImageTexture
 var overlay_image: Image
 var overlay_texture: ImageTexture
 var _fog_version := -1
+var _scatter_at := {}          ## tile index -> [[MultiMesh, instance]] (cleared by paving)
 
 
 func build(p_map: GameMap) -> void:
@@ -251,7 +252,7 @@ func _scatter() -> void:
 		elif k == Defs.T_DUNE or roll > 0.55:
 			continue
 		var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.6, 1.3)), Vector3(p.x, height_at(p), p.y))
-		groups[type].append(t)
+		groups[type].append([t, map.idx(tx, ty)])
 	for type in groups:
 		var arr: Array = groups[type]
 		if arr.is_empty():
@@ -261,11 +262,23 @@ func _scatter() -> void:
 		mm.mesh = ModelCache.parts(type).body
 		mm.instance_count = arr.size()
 		for i in arr.size():
-			mm.set_instance_transform(i, arr[i])
+			mm.set_instance_transform(i, arr[i][0])
+			var ti: int = arr[i][1]
+			if not _scatter_at.has(ti):
+				_scatter_at[ti] = []
+			_scatter_at[ti].append([mm, i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.set_instance_shader_parameter("ghost", 0.0)
 		add_child(mmi)
+
+
+## Paving clears loose rocks and scrub from a tile.
+func clear_scatter(t: Vector2i) -> void:
+	var i := map.idx(t.x, t.y)
+	for e in _scatter_at.get(i, []):
+		(e[0] as MultiMesh).set_instance_transform(e[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
+	_scatter_at.erase(i)
 
 
 # --- Fog and overlays ----------------------------------------------------------

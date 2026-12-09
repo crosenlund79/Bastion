@@ -43,6 +43,8 @@ static func snapshot(world: SimWorld, ais: Array, seed: int, meta: Dictionary = 
 			"rng_seed": world.rng.seed, "rng_state": world.rng.state,
 			"attack_warned": world._attack_warned.duplicate(true),
 			"projectiles": world.projectiles.duplicate(true),
+			"paved": world.paved,
+			"pave_jobs": world.pave_jobs.duplicate(true),
 		},
 		"armies": [],
 		"deposits": [],
@@ -108,6 +110,12 @@ static func restore(d: Dictionary) -> Dictionary:
 	w.rng.state = int(wd.rng_state)
 	w._attack_warned = wd.attack_warned
 	w.projectiles = wd.projectiles
+	# Paving (Operation 002): absent in older saves.
+	var pv = wd.get("paved", null)
+	if pv is PackedByteArray and pv.size() == w.paved.size():
+		w.paved = pv
+		Paving.restore(w)
+	w.pave_jobs = wd.get("pave_jobs", [])
 	w._bhash_dirty = true
 	w.drain_events()
 	var ais: Array = []

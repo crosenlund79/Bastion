@@ -16,6 +16,8 @@ extends RefCounted
 ##   produce {building, unit, count}       cancel_produce {building, index}
 ##   repeat {building, on}                 rally {building, pos}
 ##   research {tech}                       cancel_research {tech}
+##   assist {units, target, queue}         (constructors help a production building)
+##   pave {units, tiles, queue}            cancel_pave {job}     auto_assist {units, on}
 
 
 static func issue(world: SimWorld, army_i: int, cmd: Dictionary) -> bool:
@@ -64,6 +66,27 @@ static func issue(world: SimWorld, army_i: int, cmd: Dictionary) -> bool:
 			for u in own_units(world, army_i, cmd.units):
 				if u.is_constructor():
 					_give(u, {"t": "repair", "id": b.id}, cmd.get("queue", false))
+			return true
+		"pave":
+			# Operation 002 #010: commit a paving blueprint; selected constructors start on it.
+			var tiles: Array = cmd.get("tiles", [])
+			if tiles.is_empty() or tiles.size() > Defs.PAVE_MAX_TILES:
+				return false
+			var jid := Paving.commit(world, army_i, tiles)
+			if jid < 0:
+				return false
+			for u in own_units(world, army_i, cmd.get("units", [])):
+				if u.is_constructor():
+					_give(u, {"t": "pave", "job": jid}, cmd.get("queue", false))
+			return true
+		"cancel_pave":
+			return Paving.cancel(world, army_i, int(cmd.job))
+		"auto_assist":
+			for u in own_units(world, army_i, cmd.units):
+				if u.is_constructor():
+					u.auto_assist = bool(cmd.on)
+					if not u.auto_assist:
+						u.orders = u.orders.filter(func(o): return not o.get("auto", false))
 			return true
 		"assist":
 			var f := world.get_entity(int(cmd.target)) as SimBuilding
@@ -170,6 +193,9 @@ static func _own_building(world: SimWorld, army_i: int, id) -> SimBuilding:
 
 
 static func _give(u: SimUnit, order: Dictionary, queue: bool) -> void:
+	# Manual orders always take priority over automatic (Auto Assist) work.
+	if queue and not u.orders.is_empty() and u.orders.all(func(o): return o.get("auto", false)):
+		queue = false
 	if not queue:
 		u.orders.clear()
 		u.clear_path()

@@ -34,6 +34,10 @@ var _hash := {}
 var _bhash := {}
 var _bhash_dirty := true
 var _dead: Array = []
+var paved := PackedByteArray()  ## army + 1 per paved tile (Paving)
+var pave_jobs: Array = []       ## paving blueprints (Paving)
+var pave_version := 0
+var paved_log := PackedInt32Array()  ## tile indices in the order they were paved (presentation)
 
 
 static func create(p_seed: int = 1, armies_n: int = 2) -> SimWorld:
@@ -42,6 +46,7 @@ static func create(p_seed: int = 1, armies_n: int = 2) -> SimWorld:
 	w.map = MapGenerator.generate(p_seed)
 	w.nav = Navigation.new(w.map)
 	w.occupancy.resize(w.map.w * w.map.h)
+	w.paved.resize(w.map.w * w.map.h)
 	var names := ["Bastion Directorate", "Ashkar Consortium"]
 	var colors := [Color(0.25, 0.45, 0.85), Color(0.82, 0.22, 0.16)]
 	for i in armies_n:

@@ -55,4 +55,27 @@ static func run(m: Match, name: String) -> Vector2:
 			Commands.issue(w, p, {"type": "research", "tech": "aviation"})
 			m.hud.toggle_rare_guide()
 			return SimFixture.base(w, p)
+		"paving":
+			SimFixture.run(w, 1.0)
+			w.armies[p].fog.explored.fill(1)
+			var c := SimFixture.toward_centre(w, p, 16)
+			var ct := Vector2i(int(c.x), int(c.y))
+			# A finished courtyard, a road leading out, and a blueprint in progress.
+			for t in Paving.valid_tiles(w, p, Paving.rect_tiles(ct + Vector2i(-6, -5), ct + Vector2i(5, 4))):
+				Paving.pave_tile(w, p, t)
+			for t in Paving.valid_tiles(w, p, Paving.corridor_tiles([ct + Vector2i(-6, 3), ct + Vector2i(-12, 10), ct + Vector2i(-12, 22)], 3)):
+				Paving.pave_tile(w, p, t)
+			var ids: Array = w.army_units(p, "constructor").map(func(u): return u.id)
+			for i in 2:
+				ids.append(w.spawn_unit(p, "constructor", c + Vector2(-8, -8 + i)).id)
+			Commands.issue(w, p, {"type": "pave", "units": ids, "tiles": Paving.rect_tiles(ct + Vector2i(-6, 5), ct + Vector2i(5, 11))})
+			SimFixture.build_near(w, p, "power_plant", c + Vector2(-2, -1))
+			SimFixture.build_near(w, p, "factory", c + Vector2(4, 1))
+			m.controller.set_selection(ids)
+			m.controller.begin_pave()
+			m.controller.pave_tool = "area"
+			# Preview: a drag in progress from here to the pointer (--mouse=).
+			m.controller._pressing = true
+			m.controller._pave_start = ct + Vector2i(-16, 4)
+			return c + Vector2(2, -2)
 	return SimFixture.base(w, p)

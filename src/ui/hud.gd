@@ -21,6 +21,7 @@ var _rare_panel: PanelContainer
 var _rare_text: RichTextLabel
 var _rare_sig := ""
 var _survey_tip_shown := false
+var _pave_choice: PanelContainer
 var _top_time: Label
 var _power_bar: ProgressBar
 var _notes: VBoxContainer
@@ -77,10 +78,23 @@ func setup(m: Match) -> void:
 	_build_help()
 	_build_menu()
 	_hint = UiTheme.label("", 15, UiTheme.AMBER)
-	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_hint.position = Vector2(-200, 46)
-	_hint.size = Vector2(400, 24)
+	# Mode hint: centred just above the bottom panel, clear of the message log.
+	_hint.anchor_left = 0.5
+	_hint.anchor_right = 0.5
+	_hint.anchor_top = 1.0
+	_hint.anchor_bottom = 1.0
+	_hint.offset_left = 0
+	_hint.offset_right = 0
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint.offset_top = -264
+	_hint.offset_bottom = -238
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var hs := StyleBoxFlat.new()
+	hs.bg_color = Color(0, 0, 0, 0.55)
+	hs.content_margin_left = 10
+	hs.content_margin_right = 10
+	_hint.add_theme_stylebox_override("normal", hs)
+	_hint.visible = false
 	root.add_child(_hint)
 	_build_keyboard_aids()
 	m.controller.selection_changed.connect(_on_selection)
@@ -240,6 +254,42 @@ func _build_rare_guide() -> void:
 	row.add_child(close)
 
 
+# --- paving choice (Operation 002 #010) ----------------------------------------------
+
+## A closed outline was recognised: offer Fill Area or outline only.
+func show_pave_choice(fill_n: int, line_n: int, on_fill: Callable, on_line: Callable, on_cancel: Callable) -> void:
+	hide_pave_choice()
+	_pave_choice = PanelContainer.new()
+	_pave_choice.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_pave_choice.position = Vector2(-260, 90)
+	_pave_choice.custom_minimum_size = Vector2(520, 0)
+	root.add_child(_pave_choice)
+	var v := VBoxContainer.new()
+	_pave_choice.add_child(v)
+	v.add_child(UiTheme.label("Enclosed outline recognised", 16, UiTheme.AMBER))
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	var made: Array = []
+	for c in [["Fill Area — %d tiles, %s" % [fill_n, UiTheme.fmt_cost(Paving.cost_of(fill_n))], on_fill, fill_n > 0],
+			["Outline only — %d tiles, %s" % [line_n, UiTheme.fmt_cost(Paving.cost_of(line_n))], on_line, line_n > 0],
+			["Cancel", on_cancel, true]]:
+		var b := Button.new()
+		b.text = c[0]
+		b.disabled = not c[2]
+		_focusable(b)
+		b.pressed.connect(c[1])
+		row.add_child(b)
+		made.append(b)
+	if KeyboardMode.enabled and not made[0].disabled:
+		made[0].call_deferred("grab_focus")
+
+
+func hide_pave_choice() -> void:
+	if _pave_choice != null:
+		_pave_choice.queue_free()
+		_pave_choice = null
+
+
 func toggle_rare_guide() -> void:
 	_rare_panel.visible = not _rare_panel.visible
 	_rare_sig = ""
@@ -357,6 +407,8 @@ func blocks_point(p: Vector2) -> bool:
 	var h := root.get_viewport_rect().size.y
 	if p.y < 36 or p.y > h - 230:
 		return true
+	if _pave_choice != null and _pave_choice.get_global_rect().has_point(p):
+		return true
 	for c in [_eng_panel, _menu, _end, _obj_panel, _help, _rare_panel]:
 		if c.visible and c.get_global_rect().has_point(p):
 			return true
@@ -377,9 +429,16 @@ func set_cursor_hint(mode: String) -> void:
 		"repair": t = "REPAIR: left click a damaged structure"
 		"survey": t = "SURVEY: left click the centre of the area to survey"
 		"build": t = "PLACE: left click (Shift keeps placing; drag for wall / pylon lines) — right click cancels"
+		"pave":
+			var tool := match_.controller.pave_tool
+			t = {"area": "PAVE AREA: drag a rectangle (click: one tile)",
+				"road": "PAVE ROAD: click points; click the last again or Enter to finish",
+				"outline": "PAVE OUTLINE: click corners; close on the first to fill"}[tool]
+			t += " · B: tool · right click cancels"
 	if KeyboardMode.enabled:
 		t = t.replace("drag for", "hold F and move for").replace("left click", "F").replace("right click", "Q")
 	_hint.text = t
+	_hint.visible = t != ""
 
 
 func add_marker(p: Vector2, c: Color) -> void:
@@ -623,6 +682,12 @@ func _describe(e: SimEntity) -> String:
 			s += "Auto-survey: %s   Scan radius %.0f\n" % ["on" if u.auto_survey else "off", Survey.scan_radius(w.armies[u.army])]
 			s += "[color=#%s]Finds hidden rare-earth deposits. Auto-survey sweeps the least-known regions by itself; V surveys a chosen area. Press F2 (geology overlay): warmer readings mean a deposit is near. Escort it — it is unarmed.[/color]\n" % _hex(UiTheme.CYAN)
 		var o := u.current_order()
+		if u.is_constructor():
+			s += "Auto Assist: %s\n" % ("[color=#%s]ON[/color]%s" % [_hex(UiTheme.GOOD), " (working automatically)" if o.get("auto", false) else ""] if u.auto_assist else "OFF — explicit orders only")
+		if o.get("t", "") == "pave":
+			var j := Paving.job(w, int(o.job))
+			if not j.is_empty():
+				s += "[color=#%s]Paving[/color] %d / %d tiles (%d constructors)\n" % [_hex(UiTheme.CYAN), int(j.done), int(j.total), Paving.workers(w, j)]
 		if o.get("t", "") == "assist":
 			var fb := w.get_entity(int(o.id)) as SimBuilding
 			if fb != null:
@@ -725,6 +790,14 @@ func _refresh_commands() -> void:
 				func(): match_.issue({"type": "auto_survey", "units": ctl.selected_ids_of(ctl.selected_units()), "on": not on})])
 		if cons:
 			cmds.append(["Repair R", "", "Repair a damaged structure.", true, func(): ctl.set_mode("repair")])
+			cmds.append(["Pave B " + ({"area": "Area", "road": "Road", "outline": "Outline"}[ctl.pave_tool] if ctl.mode == "pave" else ""), "",
+				"Ground preparation: concrete paving for roads, courtyards and organised complexes.\nGround vehicles drive %d%% faster on paving and prefer it when pathing.\nB / click again: Area → Road → Outline. Cost %s per tile; constructors lay the whole blueprint automatically." % [int((Defs.PAVE_SPEED_MULT - 1.0) * 100), UiTheme.fmt_cost(Defs.PAVE_COST)],
+				true, func(): ctl.begin_pave()])
+			var cu: Array = units.filter(func(u): return u.is_constructor())
+			var aa := cu.any(func(u): return u.auto_assist)
+			cmds.append(["Auto Assist " + ("ON" if aa else "OFF"), "",
+				"Auto Assist %s. When on, idle constructors join committed construction, paving blueprints and producing factories near them (in that order), share the work and resume when free — but only while ore stays above %d.\nWhen off they execute explicit orders only. Manual orders always come first." % ["ON" if aa else "OFF", int(Defs.AUTO_ASSIST_RESERVE.ore)],
+				true, func(): match_.issue({"type": "auto_assist", "units": ctl.selected_ids_of(cu), "on": not aa})])
 			for t in Defs.BUILD_MENU:
 				var d: Dictionary = Defs.BUILDINGS[t]
 				var ok := a.has_tech(d.tech)
@@ -769,7 +842,7 @@ func _refresh_commands() -> void:
 		c.queue_free()
 	var made: Array = []
 	# Fit the card: 5 columns of 60 px rows, tighter when there are more buttons.
-	var cols := 5 if cmds.size() <= 15 else 6
+	var cols := 5 if cmds.size() <= 15 else (6 if cmds.size() <= 18 else 7)
 	var rows := maxi(1, ceili(float(cmds.size()) / cols))
 	_cmd_grid.columns = cols
 	var bsize := Vector2(floorf((408.0 - 4.0 * (cols - 1)) / cols), minf(60.0, floorf((222.0 - 4.0 * (rows - 1)) / rows)))

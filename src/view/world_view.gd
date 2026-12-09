@@ -28,6 +28,8 @@ var _power_t := 0.0
 var _ring_mm: MultiMesh
 var _rally_mm: MultiMesh
 var _beam_mm: MultiMesh
+var paving: PavingView
+var pave_preview := {}        ## set by the player controller (placement preview)
 var _env: WorldEnvironment
 var sun: DirectionalLight3D
 
@@ -50,6 +52,9 @@ func setup(p_world: SimWorld, p_player: int) -> void:
 	_ring_mm = _make_mm(_ring_mesh(), 400, true)
 	_rally_mm = _make_mm(_ring_mesh(), 40, true)
 	_beam_mm = _make_mm(_beam_mesh(), 256, true)
+	paving = PavingView.new()
+	add_child(paving)
+	paving.setup(world, terrain, player)
 	for d in world.map.deposits:
 		_update_deposit(d)
 
@@ -285,6 +290,7 @@ func sync(alpha: float, dt: float, cam_zoom: float) -> void:
 			if _deposit_nodes.has(d.id):
 				_scale_piles(d)
 	_update_rings()
+	paving.sync(pave_preview)
 	_update_work_beams(dt)
 	effects.update(dt, world.projectiles, alpha, Defs.TICK, _proj_h)
 
@@ -623,7 +629,20 @@ func _update_work_beams(dt: float) -> void:
 	var n := 0
 	if zoom_t < 0.85:
 		for u in world.units:
-			if not u.alive or u.work_id < 0 or n >= _beam_mm.instance_count:
+			if not u.alive or n >= _beam_mm.instance_count:
+				continue
+			if u.work_tile.x >= 0 and views.has(u.id) and views[u.id].visible:
+				var uv: EntityView = views[u.id]
+				var wt: Vector2i = u.work_tile
+				var tp := Vector3(wt.x + 0.5 + sin(world.time * 3.0 + u.id) * 0.3, terrain.height_at(Vector2(wt.x + 0.5, wt.y + 0.5)) + 0.12, wt.y + 0.5 + cos(world.time * 2.3 + u.id) * 0.3)
+				var sp := uv.position + Vector3(0, 0.75, 0)
+				var fl: float = 0.55 + 0.45 * absf(sin(world.time * 23.0 + u.id))
+				_beam_mm.set_instance_transform(n, _segment(sp, tp, 0.035 + 0.02 * fl))
+				_beam_mm.set_instance_color(n, Color(0.45, 0.85, 1.0, 0.75 * fl))
+				n += 1
+				effects.weld_sparks(tp, dt, 0.7)
+				continue
+			if u.work_id < 0:
 				continue
 			var v: EntityView = views.get(u.id)
 			var b := world.get_entity(u.work_id) as SimBuilding
