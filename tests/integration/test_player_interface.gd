@@ -165,3 +165,49 @@ func test_help_and_objectives() -> void:
 	m.hud._refresh_objectives()
 	assert_true(m.hud.objectives.done.has("power"))
 	assert_eq(m.hud.objectives.current().id, "refinery")
+
+
+# --- Operation 002 #003 / #009 -------------------------------------------------------
+
+func test_z_selects_every_unit_of_the_selected_types_across_the_map() -> void:
+	var w := m.world
+	var far := w.spawn_unit(0, "light_tank", Vector2(w.map.w - 20, w.map.h - 20))
+	var near := w.spawn_unit(0, "light_tank", SimFixture.toward_centre(w, 0, 6))
+	var art := w.spawn_unit(0, "artillery", SimFixture.toward_centre(w, 0, 7))
+	var enemy := w.spawn_unit(1, "light_tank", SimFixture.toward_centre(w, 0, 8))
+	var con: SimUnit = w.army_units(0, "constructor")[0]
+	m.controller.set_selection([near.id])
+	_key(KEY_Z)
+	var sel: Array = m.controller.selection
+	assert_true(sel.has(far.id), "off-screen unit of the same type")
+	assert_true(sel.has(near.id))
+	assert_false(sel.has(art.id), "other type")
+	assert_false(sel.has(enemy.id), "enemy")
+	# Mixed selection: every represented type.
+	m.controller.set_selection([near.id, con.id])
+	_key(KEY_Z)
+	sel = m.controller.selection
+	assert_true(sel.has(far.id) and sel.has(con.id))
+	assert_eq(sel.size(), 2 + w.army_units(0, "constructor").size())
+
+
+func test_x_cycles_stance_for_all_selected_units() -> void:
+	var w := m.world
+	var a := w.spawn_unit(0, "light_tank", SimFixture.toward_centre(w, 0, 6))
+	var b := w.spawn_unit(0, "artillery", SimFixture.toward_centre(w, 0, 7))
+	b.stance = SimUnit.STANCE_HOLD_FIRE
+	m.controller.set_selection([a.id, b.id])
+	_key(KEY_X)
+	assert_eq(a.stance, SimUnit.STANCE_DEFENSIVE, "mixed selection becomes uniform")
+	assert_eq(b.stance, SimUnit.STANCE_DEFENSIVE)
+	_key(KEY_X)
+	assert_eq(a.stance, SimUnit.STANCE_HOLD_FIRE)
+	_key(KEY_X)
+	assert_eq(a.stance, SimUnit.STANCE_AGGRESSIVE)
+	assert_false(a.hold, "hold position is separate")
+	m.hud._refresh_commands()
+	var found := false
+	for c in m.hud._cmd_grid.get_children():
+		if c is Button and c.text.begins_with("Stance X") and c.text.contains("AGGRESSIVE"):
+			found = true
+	assert_true(found, "card shows the active stance")

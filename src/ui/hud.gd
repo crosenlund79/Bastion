@@ -598,15 +598,16 @@ func _refresh_commands() -> void:
 			armed = armed or u.has_weapons()
 			cons = cons or u.is_constructor()
 			survey = survey or u.type == "survey"
+		cmds.append(["Select type Z", "", "Select every unit of the selected type(s) across the battlefield.\nShift+Z adds them to the selection.", true, func(): ctl.select_all_of_type()])
 		cmds.append(["Stop S", "", "Cancel all orders.", true, func(): match_.issue({"type": "stop", "units": ctl.selected_ids_of(ctl.selected_units())})])
 		cmds.append(["Hold H", "", "Hold position: engage only what comes into range.", true, func(): match_.issue({"type": "hold", "units": ctl.selected_ids_of(ctl.selected_units())})])
 		cmds.append(["Patrol P", "", "Patrol between here and a point (Shift adds waypoints).", true, func(): ctl.set_mode("patrol")])
 		cmds.append(["Guard G", "", "Escort and protect a friendly unit or structure.", true, func(): ctl.set_mode("guard")])
 		if armed:
 			cmds.append(["Attack-move A", "", "Move, engaging enemies met on the way.", true, func(): ctl.set_mode("amove")])
-			cmds.append(["Aggressive Z", "", "Engage and pursue enemies in sight.", true, func(): ctl.set_stance(SimUnit.STANCE_AGGRESSIVE)])
-			cmds.append(["Defensive X", "", "Engage in range, return to post.", true, func(): ctl.set_stance(SimUnit.STANCE_DEFENSIVE)])
-			cmds.append(["Hold fire B", "", "Never open fire.", true, func(): ctl.set_stance(SimUnit.STANCE_HOLD_FIRE)])
+			var st := _stance_of(units)
+			cmds.append(["Stance X\n" + st.to_upper(), "", "Active stance: %s. Click or press X to cycle:\nAggressive — engage and pursue enemies in sight.\nDefensive — engage in range, return to post.\nHold fire — never open fire.\nHold position (H) is a separate command." % st,
+				true, func(): ctl.cycle_stance()])
 		var harv: Array = units.filter(func(u): return u.is_harvester())
 		if not harv.is_empty():
 			var assigned := harv.any(func(u): return u.h_manual_deposit >= 0)
@@ -905,7 +906,8 @@ const HELP_TEXT := """[font_size=22][color=#f0c060]BASTION — field manual[/col
 [b][color=#f0c060]Controls[/color][/b]
 Left click / drag: select · Shift: add · Ctrl+click or double click: all of that type on screen
 Right click: move / attack / repair / harvest / guard / rally (contextual) · Shift+right click: queue
-A attack-move · P patrol · G guard · H hold · S stop · R repair · V survey area · Z/X/B stance (aggressive / defensive / hold fire)
+Z select every unit of the selected type(s) on the map · X cycle stance (aggressive → defensive → hold fire)
+A attack-move · P patrol · G guard · H hold position · S stop · R repair · V survey area
 Ctrl+0–9 assign group · 0–9 select (double tap: centre) · C centre · Home: base
 Wheel zoom (all the way out = strategic view) · Arrows / screen edges / middle drag pan · Q/E rotate
 Space tactical pause (orders still work) · +/- speed · F2/F3/F4 overlays · T engineering

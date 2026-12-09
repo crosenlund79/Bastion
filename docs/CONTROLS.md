@@ -53,7 +53,8 @@ Hold **Shift** with any order to queue it after the current orders (waypoints).
 | V then click | Survey an area (survey aircraft) |
 | S | Stop |
 | H | Hold position |
-| Z / X / B | Stance: aggressive / defensive / hold fire |
+| Z | Select every unit of the selected type(s) across the battlefield (Shift+Z adds) |
+| X | Cycle stance: aggressive → defensive → hold fire (all selected units; hold position H stays separate) |
 
 The command card (bottom right) shows the same orders as buttons, plus construction
 (constructors) and production queues (factories). Right click a queued item to cancel it.

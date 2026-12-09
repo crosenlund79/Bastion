@@ -605,6 +605,10 @@ func _key(k: InputEventKey) -> void:
 			set_selection(ids)
 		get_viewport().set_input_as_handled()
 		return
+	if code == KEY_Z and not k.ctrl_pressed:
+		select_all_of_type(k.shift_pressed)
+		get_viewport().set_input_as_handled()
+		return
 	var ids := selected_ids_of(selected_units())
 	match code:
 		KEY_ESCAPE:
@@ -659,12 +663,63 @@ func _key(k: InputEventKey) -> void:
 						match_.issue({"type": "stop", "units": ids})
 				KEY_H:
 					match_.issue({"type": "hold", "units": ids})
-				KEY_Z:
-					set_stance(SimUnit.STANCE_AGGRESSIVE)
 				KEY_X:
-					set_stance(SimUnit.STANCE_DEFENSIVE)
-				KEY_B:
-					set_stance(SimUnit.STANCE_HOLD_FIRE)
+					cycle_stance()
+
+
+## Z (Operation 002 #003): every own unit (or structure) of the selected
+## type(s) anywhere on the battlefield. Shift+Z keeps the current selection too.
+func select_all_of_type(add: bool = false) -> void:
+	var types := {}
+	for e in selected_entities():
+		if e.army == player():
+			types[e.type] = true
+	if types.is_empty():
+		match_.hud.message("Select a unit first: Z then selects every unit of its type", "info")
+		return
+	var ids := same_type_ids(world, player(), types.keys())
+	if add:
+		for id in selection:
+			if not ids.has(id):
+				ids.append(id)
+	set_selection(ids)
+	match_.audio.play("click")
+	match_.hud.message("Selected %d (%s)" % [ids.size(), ", ".join(types.keys().map(func(t): return match_.hud._name_of(t)))], "info")
+
+
+static func same_type_ids(w: SimWorld, army: int, types: Array) -> Array:
+	var ids: Array = []
+	for u in w.army_units(army):
+		if types.has(u.type):
+			ids.append(u.id)
+	for b in w.army_buildings(army):
+		if types.has(b.type):
+			ids.append(b.id)
+	return ids
+
+
+## X (Operation 002 #009): Aggressive -> Defensive -> Hold fire -> Aggressive
+## for every selected armed unit, starting from the selection's most common
+## stance so a mixed selection ends up uniform.
+func cycle_stance() -> void:
+	var s := next_stance(selected_units())
+	if s >= 0:
+		set_stance(s)
+		match_.hud.message("Stance: %s" % ["Aggressive", "Defensive", "Hold fire"][s], "info")
+
+
+static func next_stance(units: Array) -> int:
+	var count := [0, 0, 0]
+	for u in units:
+		if u.has_weapons():
+			count[u.stance] += 1
+	if count[0] + count[1] + count[2] == 0:
+		return -1
+	var cur := 0
+	for i in 3:
+		if count[i] > count[cur]:
+			cur = i
+	return (cur + 1) % 3
 
 
 func set_stance(s: int) -> void:
