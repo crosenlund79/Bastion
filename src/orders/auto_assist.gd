@@ -14,6 +14,11 @@ extends RefCounted
 ## with Auto Assist off a constructor only executes explicit orders.
 
 const CROWD_PENALTY := 6.0
+const AVOID_TIME := 60.0   ## seconds an unreachable target is skipped
+
+
+static func _avoided(world: SimWorld, u: SimUnit, id: int) -> bool:
+	return world.time < float(u.auto_avoid.get(id, -1.0))
 
 
 static func reserve_ok(world: SimWorld, army: int, factor: float = 1.0) -> bool:
@@ -31,7 +36,7 @@ static func find_work(world: SimWorld, u: SimUnit) -> bool:
 	var best: SimBuilding = null
 	var bs := INF
 	for b in world.army_buildings(u.army, "", false):
-		if b.built or not b.alive:
+		if b.built or not b.alive or _avoided(world, u, b.id):
 			continue
 		var d: float = b.dist_to(u.pos)
 		var n: int = helpers.get(b.id, 0)
@@ -67,7 +72,7 @@ static func find_work(world: SimWorld, u: SimUnit) -> bool:
 	best = null
 	bs = INF
 	for b in world.army_buildings(u.army):
-		if not b.built or not b.def.has("produces") or b.queue.is_empty() or b.stalled != "":
+		if not b.built or not b.def.has("produces") or b.queue.is_empty() or b.stalled != "" or _avoided(world, u, b.id):
 			continue
 		var d: float = b.dist_to(u.pos)
 		var n: int = helpers.get(b.id, 0)
@@ -97,7 +102,7 @@ static func should_drop(world: SimWorld, u: SimUnit, o: Dictionary) -> bool:
 			return true
 		var helpers := _helpers(world, u)
 		for s in world.army_buildings(u.army, "", false):
-			if not s.built and s.alive and s.dist_to(u.pos) <= Defs.AUTO_ASSIST_RANGE and int(helpers.get(s.id, 0)) < site_cap(s):
+			if not s.built and s.alive and s.dist_to(u.pos) <= Defs.AUTO_ASSIST_RANGE and int(helpers.get(s.id, 0)) < site_cap(s) and not _avoided(world, u, s.id):
 				return true
 	return false
 

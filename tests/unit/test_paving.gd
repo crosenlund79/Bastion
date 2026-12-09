@@ -162,3 +162,27 @@ func test_auto_assist_joins_paving_blueprints() -> void:
 		if c.current_order().get("t", "") == "pave":
 			on += 1
 	assert_eq(on, 2, "both idle constructors help the blueprint")
+
+
+func test_unreachable_site_is_skipped_quietly_not_retried() -> void:
+	# Regression (Operation 002 performance check): an automatic order to a site
+	# out of reach used to notify the player and be re-picked every second,
+	# repeating an expensive path search.
+	var site := _site("power_plant", 12)
+	var c: SimUnit = w.army_units(0, "constructor")[0]
+	w.record_events = true
+	w.drain_events()
+	var o := {"t": "build", "site": site.id, "auto": true}
+	c.orders = [o]
+	UnitControl._unreachable(w, c, o, site, "unreachable")
+	assert_true(c.orders.is_empty())
+	assert_eq(SimFixture.count_events(w, "notify"), 0, "automatic work fails quietly")
+	assert_false(AutoAssist.find_work(w, c) and c.current_order().get("site", -1) == site.id, "the site is skipped for a while")
+	c.orders.clear()
+	w.time += AutoAssist.AVOID_TIME + 1.0
+	assert_true(AutoAssist.find_work(w, c))
+	assert_eq(c.current_order().get("site", -1), site.id, "and tried again later")
+	var manual := {"t": "build", "site": site.id}
+	c.orders = [manual]
+	UnitControl._unreachable(w, c, manual, site, "unreachable")
+	assert_eq(SimFixture.count_events(w, "notify"), 1, "the player hears about their own orders")

@@ -51,6 +51,7 @@ var h_slot := -1              ## extraction slot at the deposit (Harvesting.slot
 var work_id := -1             ## building this constructor applied work to this tick (build / repair / assist)
 var work_tile := Vector2i(-1, -1)  ## tile this constructor paved this tick
 var auto_assist := true       ## constructor Auto Assist (Operation 002 #011)
+var auto_avoid := {}          ## target id -> time until Auto Assist skips it (unreachable)
 
 # Survey aircraft
 var auto_survey := true

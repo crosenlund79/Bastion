@@ -285,8 +285,7 @@ static func _build(world: SimWorld, u: SimUnit, o: Dictionary, dt: float) -> voi
 			o["ap"] = approach_point(world, u, site)
 			o["tries"] = 0
 		if o.ap == Vector2.INF or int(o.tries) > 3:
-			world.notify(u.army, "%s site cannot be reached" % site.def.name, site.pos, "error")
-			finish(u)
+			_unreachable(world, u, o, site, "%s site cannot be reached" % site.def.name)
 			return
 		if go_to(world, u, o.ap, 0.4, dt) and site.dist_to(u.pos) > BUILD_REACH:
 			o["tries"] = int(o.tries) + 1
@@ -308,6 +307,17 @@ static func _build(world: SimWorld, u: SimUnit, o: Dictionary, dt: float) -> voi
 	if site.progress >= 0.9999:
 		world.complete_building(site)
 		finish(u)
+
+
+## A target out of reach: tell the player about their own orders; automatic
+## ones (Auto Assist) quietly skip the target for a while instead of retrying
+## the path search every few ticks.
+static func _unreachable(world: SimWorld, u: SimUnit, o: Dictionary, target: SimBuilding, text: String) -> void:
+	if o.get("auto", false):
+		u.auto_avoid[target.id] = world.time + AutoAssist.AVOID_TIME
+	else:
+		world.notify(u.army, text, target.pos, "error")
+	finish(u)
 
 
 static func _repair(world: SimWorld, u: SimUnit, o: Dictionary, dt: float) -> void:
@@ -346,8 +356,7 @@ static func _assist(world: SimWorld, u: SimUnit, o: Dictionary, dt: float) -> vo
 			o["ap"] = approach_point(world, u, b)
 			o["tries"] = 0
 		if o.ap == Vector2.INF or int(o.tries) > 3:
-			world.notify(u.army, "%s cannot be reached for assistance" % b.def.name, b.pos, "error")
-			finish(u)
+			_unreachable(world, u, o, b, "%s cannot be reached for assistance" % b.def.name)
 			return
 		if go_to(world, u, o.ap, 0.4, dt) and b.dist_to(u.pos) > BUILD_REACH:
 			o["tries"] = int(o.tries) + 1
